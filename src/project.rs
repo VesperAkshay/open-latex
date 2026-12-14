@@ -89,23 +89,40 @@ fn collect_files(root: &Path, current: &Path, out: &mut Vec<FileEntry>) -> Resul
         let path = item.path();
         let name = item.file_name().to_string_lossy().to_string();
 
-        // Skip internal/build/git directories
+        // Skip internal, hidden, build, and editor-tooling directories
         if path.is_dir() {
-            if matches!(name.as_str(), ".git" | "build" | ".open-latex" | "target" | "node_modules") {
+            if name.starts_with('.')
+                || matches!(name.as_str(), "build" | "target" | "node_modules")
+            {
                 continue;
             }
             collect_files(root, &path, out)?;
         } else if path.is_file() {
-            let rel = path
-                .strip_prefix(root)?
-                .to_string_lossy()
-                .replace('\\', "/");
-            let meta = item.metadata()?;
+            // Hide agent/config/build noise from the LaTeX file explorer
+            if name.starts_with('.')
+                || matches!(
+                    name.as_str(),
+                    "AGENTS.md" | "CLAUDE.md" | "Cargo.toml" | "Cargo.lock" | "install.sh" | "README.md"
+                )
+            {
+                continue;
+            }
             let ext = path
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or("")
                 .to_lowercase();
+            if matches!(
+                ext.as_str(),
+                "aux" | "log" | "out" | "toc" | "fls" | "fdb_latexmk" | "gz" | "bbl" | "blg" | "bak" | "rs" | "sh" | "lock"
+            ) {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let meta = item.metadata()?;
             let is_tex = matches!(ext.as_str(), "tex" | "sty" | "cls" | "bib" | "bst");
             let is_binary = matches!(
                 ext.as_str(),

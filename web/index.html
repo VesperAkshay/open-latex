@@ -7,6 +7,8 @@
   <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <!-- xterm.js for embedded interactive coding-agent terminal -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
   <style>
     :root {
       --bg: #0f1117;
@@ -48,6 +50,23 @@
     }
     .app.diag-collapsed {
       grid-template-rows: 46px 1fr 34px;
+    }
+    .app.term-expanded {
+      grid-template-rows: 46px 1fr 340px;
+    }
+    #termPanel {
+      display: flex; flex-direction: column; padding: 0; overflow: hidden;
+    }
+    .term-toolbar {
+      display: flex; align-items: center; gap: 6px; padding: 5px 10px;
+      background: #12151d; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .term-toolbar select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 5px; padding: 3px 8px; font: inherit; font-size: 12px;
+    }
+    #termContainer {
+      flex: 1; min-height: 0; width: 100%; background: #0c0e14; padding: 4px;
     }
 
     header {
@@ -360,6 +379,7 @@
         <div class="tabs">
           <button class="tab active" id="tabDiag">Diagnostics (0)</button>
           <button class="tab" id="tabSnaps">Snapshots (0)</button>
+          <button class="tab" id="tabTerm">Terminal / Agent</button>
         </div>
         <button id="diagToggle" style="padding:2px 8px;font-size:11px;">Toggle</button>
       </div>
@@ -368,6 +388,23 @@
       </div>
       <div class="panel-body hidden" id="snapList">
         <div style="color:var(--muted);padding:4px 0;">No snapshots yet. Saves and agent edits are backed up automatically.</div>
+      </div>
+      <div class="panel-body hidden" id="termPanel">
+        <div class="term-toolbar">
+          <select id="termAgentSelect" title="Select shell or local CLI coding agent">
+            <option value="">Default Shell (PowerShell / bash)</option>
+            <option value="claude">Claude Code (claude)</option>
+            <option value="agy">Antigravity CLI (agy)</option>
+            <option value="codex">OpenAI Codex CLI (codex)</option>
+            <option value="gemini">Gemini CLI (gemini)</option>
+            <option value="opencode">OpenCode (opencode)</option>
+            <option value="aider">Aider (aider)</option>
+          </select>
+          <button id="termConnectBtn" class="primary" style="padding:3px 10px;font-size:11px;">Start Session</button>
+          <button id="termKillBtn" style="padding:3px 10px;font-size:11px;">Stop</button>
+          <span id="termStatus" style="color:var(--muted);font-size:11px;margin-left:6px;">disconnected</span>
+        </div>
+        <div id="termContainer"></div>
       </div>
     </footer>
   </div>
@@ -954,18 +991,128 @@
 
     el("tabDiag").onclick = () => {
       state.bottomTab = "diag";
+      el("app").classList.remove("term-expanded");
       el("tabDiag").classList.add("active");
       el("tabSnaps").classList.remove("active");
+      el("tabTerm").classList.remove("active");
       el("diagList").classList.remove("hidden");
       el("snapList").classList.add("hidden");
+      el("termPanel").classList.add("hidden");
     };
     el("tabSnaps").onclick = () => {
       state.bottomTab = "snaps";
+      el("app").classList.remove("term-expanded");
       el("tabSnaps").classList.add("active");
       el("tabDiag").classList.remove("active");
+      el("tabTerm").classList.remove("active");
       el("snapList").classList.remove("hidden");
       el("diagList").classList.add("hidden");
+      el("termPanel").classList.add("hidden");
       loadSnapshots();
+    };
+    el("tabTerm").onclick = () => {
+      state.bottomTab = "term";
+      el("app").classList.remove("diag-collapsed");
+      el("app").classList.add("term-expanded");
+      el("tabTerm").classList.add("active");
+      el("tabDiag").classList.remove("active");
+      el("tabSnaps").classList.remove("active");
+      el("termPanel").classList.remove("hidden");
+      el("diagList").classList.add("hidden");
+      el("snapList").classList.add("hidden");
+      if (window._fitTerm) setTimeout(() => window._fitTerm(), 60);
+    };
+
+    // Embedded Terminal (xterm.js + FitAddon loaded dynamically via ESM CDN)
+    let _term = null;
+    let _fitAddon = null;
+    let _termWs = null;
+    let _resizeObs = null;
+
+    async function ensureXterm() {
+      if (_term) return true;
+      try {
+        const [{ Terminal }, { FitAddon }] = await Promise.all([
+          import("https://cdn.jsdelivr.net/npm/@xterm/xterm@6/+esm"),
+          import("https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0/+esm"),
+        ]);
+        _term = new Terminal({
+          cursorBlink: true,
+          fontSize: 13,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+          theme: { background: "#0c0e14", foreground: "#e6e9f2", cursor: "#818cf8" },
+        });
+        _fitAddon = new FitAddon();
+        _term.loadAddon(_fitAddon);
+        _term.open(el("termContainer"));
+        _fitAddon.fit();
+        _term.onData((data) => {
+          if (_termWs && _termWs.readyState === WebSocket.OPEN) {
+            _termWs.send(new TextEncoder().encode(data));
+          }
+        });
+        window._fitTerm = () => {
+          if (!_fitAddon || !_term) return;
+          try {
+            _fitAddon.fit();
+            if (_termWs && _termWs.readyState === WebSocket.OPEN) {
+              _termWs.send(JSON.stringify({ type: "resize", cols: _term.cols, rows: _term.rows }));
+            }
+          } catch (_) {}
+        };
+        _resizeObs = new ResizeObserver(() => window._fitTerm());
+        _resizeObs.observe(el("termContainer"));
+        return true;
+      } catch (e) {
+        el("termStatus").textContent = "Failed to load xterm.js CDN (offline?)";
+        return false;
+      }
+    }
+
+    async function startTerminalSession(agentOverride) {
+      el("tabTerm").click();
+      if (agentOverride !== undefined) {
+        el("termAgentSelect").value = agentOverride;
+      }
+      const ok = await ensureXterm();
+      if (!ok) return;
+      if (_termWs) {
+        _termWs.close();
+        _termWs = null;
+      }
+      _term.clear();
+      _fitAddon.fit();
+      const agent = el("termAgentSelect").value;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const qs = new URLSearchParams({
+        cols: String(_term.cols || 100),
+        rows: String(_term.rows || 24),
+      });
+      if (agent) qs.set("agent", agent);
+      el("termStatus").textContent = "connecting...";
+      _termWs = new WebSocket(`${proto}//${location.host}/ws/terminal?${qs.toString()}`);
+      _termWs.binaryType = "arraybuffer";
+      _termWs.onopen = () => {
+        el("termStatus").textContent = agent ? `running ${agent}` : "shell connected";
+        _term.focus();
+        window._fitTerm();
+      };
+      _termWs.onmessage = (ev) => {
+        if (ev.data instanceof ArrayBuffer) {
+          _term.write(new Uint8Array(ev.data));
+        } else {
+          _term.write(ev.data);
+        }
+      };
+      _termWs.onclose = () => {
+        el("termStatus").textContent = "disconnected";
+      };
+    }
+
+    el("termConnectBtn").onclick = () => startTerminalSession();
+    el("termKillBtn").onclick = () => {
+      if (_termWs) { _termWs.close(); _termWs = null; }
+      el("termStatus").textContent = "stopped";
     };
 
     el("importPdfBtn").onclick = () => el("pdfUploadInput").click();
@@ -1026,8 +1173,21 @@
         row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;";
         const meta = document.createElement("div");
         meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--muted);font-size:11px;font-family:var(--font-mono);">${escapeHtml(a.binary)} (${escapeHtml(a.kind)})</span>`;
+        const btnWrap = document.createElement("div");
+        btnWrap.style.cssText = "display:flex;gap:6px;";
+        if (a.kind === "cli") {
+          const panelBtn = document.createElement("button");
+          panelBtn.textContent = "Open in Panel";
+          panelBtn.className = "primary";
+          panelBtn.style.padding = "3px 10px";
+          panelBtn.onclick = () => {
+            agentsDialog.close();
+            startTerminalSession(a.id);
+          };
+          btnWrap.appendChild(panelBtn);
+        }
         const openBtn = document.createElement("button");
-        openBtn.textContent = "Open";
+        openBtn.textContent = a.kind === "cli" ? "New Window" : "Open";
         openBtn.style.padding = "3px 10px";
         openBtn.onclick = async () => {
           const r = await fetch("/api/agents/launch", {
@@ -1042,8 +1202,9 @@
             showToast((await r.text()).slice(0, 80));
           }
         };
+        btnWrap.appendChild(openBtn);
         row.appendChild(meta);
-        row.appendChild(openBtn);
+        row.appendChild(btnWrap);
         list.appendChild(row);
       }
     }
