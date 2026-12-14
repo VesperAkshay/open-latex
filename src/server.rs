@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex};
 
-use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, synctex, templates, terminal};
+use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, recent, snapshots, synctex, templates, terminal};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const FONT_JAKARTA_500: &[u8] = include_bytes!("../web/fonts/plus-jakarta-500.woff2");
@@ -63,14 +63,80 @@ const VENDOR_XTERM_JS: &[u8] = include_bytes!("../web/vendor/xterm/xterm.js");
 const VENDOR_XTERM_CSS: &[u8] = include_bytes!("../web/vendor/xterm/xterm.css");
 const VENDOR_XTERM_FIT_JS: &[u8] = include_bytes!("../web/vendor/xterm/addon-fit.js");
 
+struct ActiveProject {
+    root: PathBuf,
+    main_tex: String,
+    _watcher: Option<notify::RecommendedWatcher>,
+}
+
 #[derive(Clone)]
 struct AppState {
-    root: PathBuf,
+    active: Arc<std::sync::RwLock<ActiveProject>>,
     engine: String,
-    main_tex: String,
     last_compile: Arc<Mutex<Option<compiler::CompileResult>>>,
     compile_lock: Arc<Mutex<()>>,
     tx: broadcast::Sender<String>,
+}
+
+impl AppState {
+    fn root(&self) -> PathBuf {
+        self.active.read().unwrap().root.clone()
+    }
+    fn main_tex(&self) -> String {
+        self.active.read().unwrap().main_tex.clone()
+    }
+}
+
+fn spawn_project_watcher(
+    state: AppState,
+    watch_root: PathBuf,
+    rt_handle: tokio::runtime::Handle,
+) -> Result<notify::RecommendedWatcher> {
+    let watch_dir = watch_root.clone();
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+        if let Ok(event) = res {
+            let relevant: Vec<String> = event
+                .paths
+                .iter()
+                .filter_map(|p| {
+                    let rel = p.strip_prefix(&watch_dir).ok()?;
+                    let s = rel.to_string_lossy().replace('\\', "/");
+                    if s.starts_with("build/")
+                        || s.starts_with(".open-latex/")
+                        || s.starts_with(".git/")
+                        || s.ends_with('~')
+                        || s.ends_with(".swp")
+                    {
+                        return None;
+                    }
+                    let is_doc = s.ends_with(".tex")
+                        || s.ends_with(".bib")
+                        || s.ends_with(".cls")
+                        || s.ends_with(".sty");
+                    if is_doc {
+                        Some(s)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+
+            if !relevant.is_empty() {
+                let st = state.clone();
+                rt_handle.spawn(async move {
+                    let payload = json!({
+                        "type": "file_changed",
+                        "files": relevant,
+                    })
+                    .to_string();
+                    let _ = st.tx.send(payload);
+                    trigger_compile(st).await;
+                });
+            }
+        }
+    })?;
+    watcher.watch(&watch_root, RecursiveMode::Recursive)?;
+    Ok(watcher)
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,65 +169,26 @@ pub async fn run_server(
     open_browser: bool,
 ) -> Result<()> {
     let root = fs::canonicalize(&root).unwrap_or(root);
+    let _ = recent::record_recent(&root);
     let main_tex = project::find_main_tex(&root);
     let (tx, _rx) = broadcast::channel::<String>(64);
 
     let state = AppState {
-        root: root.clone(),
+        active: Arc::new(std::sync::RwLock::new(ActiveProject {
+            root: root.clone(),
+            main_tex,
+            _watcher: None,
+        })),
         engine: engine.to_string(),
-        main_tex,
         last_compile: Arc::new(Mutex::new(None)),
         compile_lock: Arc::new(Mutex::new(())),
         tx: tx.clone(),
     };
 
     // Start filesystem watcher so edits by local coding agents hot-reload immediately
-    let watch_state = state.clone();
-    let watch_root = root.clone();
     let rt_handle = tokio::runtime::Handle::current();
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
-        if let Ok(event) = res {
-            let relevant: Vec<String> = event
-                .paths
-                .iter()
-                .filter_map(|p| {
-                    let rel = p.strip_prefix(&watch_root).ok()?;
-                    let s = rel.to_string_lossy().replace('\\', "/");
-                    if s.starts_with("build/")
-                        || s.starts_with(".open-latex/")
-                        || s.starts_with(".git/")
-                        || s.ends_with('~')
-                        || s.ends_with(".swp")
-                    {
-                        return None;
-                    }
-                    let is_doc = s.ends_with(".tex")
-                        || s.ends_with(".bib")
-                        || s.ends_with(".cls")
-                        || s.ends_with(".sty");
-                    if is_doc {
-                        Some(s)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-
-            if !relevant.is_empty() {
-                let st = watch_state.clone();
-                rt_handle.spawn(async move {
-                    let payload = json!({
-                        "type": "file_changed",
-                        "files": relevant,
-                    })
-                    .to_string();
-                    let _ = st.tx.send(payload);
-                    trigger_compile(st).await;
-                });
-            }
-        }
-    })?;
-    watcher.watch(&root, RecursiveMode::Recursive)?;
+    let watcher = spawn_project_watcher(state.clone(), root.clone(), rt_handle)?;
+    state.active.write().unwrap()._watcher = Some(watcher);
 
     // Perform an initial background compile if a LaTeX engine is ready
     if compiler::doctor().ready {
@@ -205,7 +232,12 @@ pub async fn run_server(
         .route("/api/diff-image", get(api_diff_image))
         .route("/api/clone-ai", post(api_clone_ai))
         .route("/api/snapshots", get(api_snapshots))
+        .route("/api/snapshots/diff", get(api_snapshot_diff))
         .route("/api/snapshots/restore", post(api_restore_snapshot))
+        .route("/api/git/history", get(api_git_history))
+        .route("/api/projects", get(api_projects))
+        .route("/api/projects/open", post(api_open_project))
+        .route("/api/projects/recent", axum::routing::delete(api_remove_recent_project))
         .route("/api/agents", get(api_agents))
         .route("/api/mcp-install", post(api_mcp_install))
         .route("/api/agents/launch", post(api_agents_launch))
@@ -225,7 +257,6 @@ pub async fn run_server(
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
-    drop(watcher);
     Ok(())
 }
 
@@ -233,8 +264,8 @@ async fn trigger_compile(state: AppState) -> compiler::CompileResult {
     let _guard = state.compile_lock.lock().await;
     let _ = state.tx.send(json!({ "type": "compile_started" }).to_string());
 
-    let root = state.root.clone();
-    let main_tex = state.main_tex.clone();
+    let root = state.root().clone();
+    let main_tex = state.main_tex().clone();
     let engine = state.engine.clone();
 
     let result = tokio::task::spawn_blocking(move || {
@@ -244,7 +275,7 @@ async fn trigger_compile(state: AppState) -> compiler::CompileResult {
     .unwrap_or_else(|e| compiler::CompileResult {
         ok: false,
         engine: state.engine.clone(),
-        main_tex: state.main_tex.clone(),
+        main_tex: state.main_tex().clone(),
         pdf_path: None,
         duration_ms: 0,
         timestamp: chrono::Utc::now().to_rfc3339(),
@@ -294,7 +325,7 @@ async fn serve_static(bytes: &'static [u8], content_type: &'static str) -> impl 
 
 async fn api_info(State(state): State<AppState>) -> Json<InfoResponse> {
     let project_name = state
-        .root
+        .root()
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("open-latex")
@@ -302,22 +333,22 @@ async fn api_info(State(state): State<AppState>) -> Json<InfoResponse> {
 
     Json(InfoResponse {
         project_name,
-        root: state.root.display().to_string(),
-        main_tex: state.main_tex,
+        root: state.root().display().to_string(),
+        main_tex: state.main_tex(),
         engine: state.engine,
         doctor: compiler::doctor(),
     })
 }
 
 async fn api_files(State(state): State<AppState>) -> Response {
-    match project::list_files(&state.root) {
+    match project::list_files(&state.root()) {
         Ok(files) => Json(files).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
 
 async fn api_read_file(State(state): State<AppState>, Query(q): Query<FileQuery>) -> Response {
-    match project::read_text_file(&state.root, &q.path) {
+    match project::read_text_file(&state.root(), &q.path) {
         Ok(content) => Json(json!({ "path": q.path, "content": content })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
@@ -327,8 +358,8 @@ async fn api_save_file(
     State(state): State<AppState>,
     Json(req): Json<SaveFileRequest>,
 ) -> Response {
-    let _ = snapshots::create_snapshot(&state.root, &req.path, "user-save");
-    if let Err(e) = project::write_text_file(&state.root, &req.path, &req.content) {
+    let _ = snapshots::create_snapshot(&state.root(), &req.path, "user-save");
+    if let Err(e) = project::write_text_file(&state.root(), &req.path, &req.content) {
         return (StatusCode::BAD_REQUEST, e.to_string()).into_response();
     }
 
@@ -373,7 +404,7 @@ async fn api_new_file(
     State(state): State<AppState>,
     Json(req): Json<NewFileRequest>,
 ) -> Response {
-    let full = match project::resolve_safe_path(&state.root, &req.path) {
+    let full = match project::resolve_safe_path(&state.root(), &req.path) {
         Ok(p) => p,
         Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     };
@@ -385,7 +416,7 @@ async fn api_new_file(
     } else {
         req.content
     };
-    match project::write_text_file(&state.root, &req.path, &starter) {
+    match project::write_text_file(&state.root(), &req.path, &starter) {
         Ok(()) => {
             let _ = state
                 .tx
@@ -397,8 +428,8 @@ async fn api_new_file(
 }
 
 async fn api_delete_file(State(state): State<AppState>, Query(q): Query<FileQuery>) -> Response {
-    let _ = snapshots::create_snapshot(&state.root, &q.path, "before-delete");
-    match project::delete_file(&state.root, &q.path) {
+    let _ = snapshots::create_snapshot(&state.root(), &q.path, "before-delete");
+    match project::delete_file(&state.root(), &q.path) {
         Ok(()) => {
             let _ = state
                 .tx
@@ -413,7 +444,7 @@ async fn api_rename_file(
     State(state): State<AppState>,
     Json(req): Json<RenameFileRequest>,
 ) -> Response {
-    match project::rename_file(&state.root, &req.from, &req.to) {
+    match project::rename_file(&state.root(), &req.from, &req.to) {
         Ok(()) => {
             let _ = state
                 .tx
@@ -425,7 +456,7 @@ async fn api_rename_file(
 }
 
 async fn api_upload_asset(State(state): State<AppState>, mut multipart: Multipart) -> Response {
-    let figures_dir = state.root.join("figures");
+    let figures_dir = state.root().join("figures");
     if let Err(e) = fs::create_dir_all(&figures_dir) {
         return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
     }
@@ -482,8 +513,8 @@ async fn api_apply_template(
         )
             .into_response();
     };
-    let _ = snapshots::create_snapshot(&state.root, &state.main_tex, "before-template");
-    if let Err(e) = project::write_text_file(&state.root, &state.main_tex, tex) {
+    let _ = snapshots::create_snapshot(&state.root(), &state.main_tex(), "before-template");
+    if let Err(e) = project::write_text_file(&state.root(), &state.main_tex(), tex) {
         return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
     }
     let compile = trigger_compile(state).await;
@@ -494,11 +525,11 @@ async fn api_synctex_edit(
     State(state): State<AppState>,
     Query(q): Query<SynctexQuery>,
 ) -> Response {
-    let pdf = project::output_pdf_path(&state.root, &state.main_tex);
+    let pdf = project::output_pdf_path(&state.root(), &state.main_tex());
 
     // 1. Prefer built-in pure-Rust `.synctex.gz` parser (zero external dependencies)
     if let Some(stx_path) = synctex::find_synctex_file(&pdf) {
-        if let Some(hit) = synctex::lookup_edit(&stx_path, &state.root, q.page, q.x, q.y) {
+        if let Some(hit) = synctex::lookup_edit(&stx_path, &state.root(), q.page, q.x, q.y) {
             return Json(json!({ "mode": "synctex", "file": hit.file, "line": hit.line })).into_response();
         }
     }
@@ -529,7 +560,7 @@ async fn api_synctex_edit(
     }
 
     // 3. Graceful proportional fallback (double-click on PDF maps to approx source line)
-    let line = match project::read_text_file(&state.root, &state.main_tex) {
+    let line = match project::read_text_file(&state.root(), &state.main_tex()) {
         Ok(text) => {
             let total = text.lines().count().max(1);
             let frac = q.ratio_y.clamp(0.0, 1.0);
@@ -537,7 +568,7 @@ async fn api_synctex_edit(
         }
         Err(_) => 1,
     };
-    Json(json!({ "mode": "approx", "file": state.main_tex, "line": line })).into_response()
+    Json(json!({ "mode": "approx", "file": state.main_tex(), "line": line })).into_response()
 }
 
 async fn api_compile(State(state): State<AppState>) -> Json<compiler::CompileResult> {
@@ -579,7 +610,7 @@ async fn api_status(State(state): State<AppState>) -> Response {
 }
 
 async fn api_pdf(State(state): State<AppState>) -> Response {
-    let pdf_path = project::output_pdf_path(&state.root, &state.main_tex);
+    let pdf_path = project::output_pdf_path(&state.root(), &state.main_tex());
     match fs::read(&pdf_path) {
         Ok(bytes) => (
             StatusCode::OK,
@@ -595,7 +626,7 @@ async fn api_pdf(State(state): State<AppState>) -> Response {
 }
 
 async fn api_reference_pdf(State(state): State<AppState>) -> Response {
-    let ref_pdf = state.root.join(".open-latex").join("import").join("reference.pdf");
+    let ref_pdf = state.root().join(".open-latex").join("import").join("reference.pdf");
     match fs::read(&ref_pdf) {
         Ok(bytes) => (
             StatusCode::OK,
@@ -622,14 +653,14 @@ async fn api_import_pdf(State(state): State<AppState>, mut multipart: Multipart)
                 Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
             };
 
-            let temp_dir = state.root.join(".open-latex").join("tmp");
+            let temp_dir = state.root().join(".open-latex").join("tmp");
             let _ = fs::create_dir_all(&temp_dir);
             let temp_pdf = temp_dir.join(&file_name);
             if let Err(e) = fs::write(&temp_pdf, &bytes) {
                 return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
             }
 
-            let res = clone_pdf::import_pdf_for_handoff(&state.root, &temp_pdf);
+            let res = clone_pdf::import_pdf_for_handoff(&state.root(), &temp_pdf);
             let _ = fs::remove_file(&temp_pdf);
 
             return match res {
@@ -648,7 +679,7 @@ async fn api_import_pdf(State(state): State<AppState>, mut multipart: Multipart)
 }
 
 async fn api_remove_import_pdf(State(state): State<AppState>) -> Response {
-    let import_dir = state.root.join(".open-latex").join("import");
+    let import_dir = state.root().join(".open-latex").join("import");
     if import_dir.exists() {
         if let Err(e) = fs::remove_dir_all(&import_dir) {
             return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
@@ -659,7 +690,7 @@ async fn api_remove_import_pdf(State(state): State<AppState>) -> Response {
 }
 
 async fn api_import_manifest(State(state): State<AppState>) -> Response {
-    let manifest_path = state.root.join(".open-latex").join("import").join("manifest.json");
+    let manifest_path = state.root().join(".open-latex").join("import").join("manifest.json");
     match fs::read_to_string(&manifest_path) {
         Ok(content) => (
             StatusCode::OK,
@@ -694,9 +725,9 @@ struct CloneAiRequest {
 }
 
 async fn api_diff(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
-    let ref_pdf = state.root.join(".open-latex").join("import").join("reference.pdf");
-    let cand_pdf = project::output_pdf_path(&state.root, &state.main_tex);
-    let out_bmp = state.root.join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
+    let ref_pdf = state.root().join(".open-latex").join("import").join("reference.pdf");
+    let cand_pdf = project::output_pdf_path(&state.root(), &state.main_tex());
+    let out_bmp = state.root().join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
     let res = tokio::task::spawn_blocking(move || {
         diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, q.page, Some(&out_bmp))
     })
@@ -709,7 +740,7 @@ async fn api_diff(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> 
 }
 
 async fn api_diff_image(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
-    let bmp_path = state.root.join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
+    let bmp_path = state.root().join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
     match fs::read(&bmp_path) {
         Ok(bytes) => (
             StatusCode::OK,
@@ -728,7 +759,7 @@ async fn api_clone_ai(
     State(state): State<AppState>,
     Json(req): Json<CloneAiRequest>,
 ) -> Response {
-    let root = state.root.clone();
+    let root = state.root().clone();
     let provider = req.provider.clone();
     let key = req.api_key.clone();
     let res = tokio::task::spawn_blocking(move || {
@@ -753,8 +784,108 @@ async fn api_clone_ai(
 }
 
 async fn api_snapshots(State(state): State<AppState>) -> Response {
-    match snapshots::list_snapshots(&state.root) {
+    match snapshots::list_snapshots(&state.root()) {
         Ok(items) => Json(items).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SnapshotDiffQuery {
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct OpenProjectRequest {
+    path: String,
+}
+
+async fn api_snapshot_diff(
+    State(state): State<AppState>,
+    Query(q): Query<SnapshotDiffQuery>,
+) -> Response {
+    match snapshots::diff_snapshot(&state.root(), &q.id) {
+        Ok(diff) => Json(diff).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn api_git_history(State(state): State<AppState>) -> Response {
+    let root = state.root();
+    let hist = tokio::task::spawn_blocking(move || snapshots::git_history(&root))
+        .await
+        .unwrap_or(snapshots::GitHistory {
+            is_repo: false,
+            branch: None,
+            commits: Vec::new(),
+            dirty: Vec::new(),
+        });
+    Json(hist).into_response()
+}
+
+async fn api_projects(State(state): State<AppState>) -> Response {
+    let root = state.root();
+    let name = root
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| root.display().to_string());
+    let recent = recent::load_recent();
+    Json(json!({
+        "current": { "name": name, "path": root.display().to_string() },
+        "recent": recent,
+    }))
+    .into_response()
+}
+
+async fn api_open_project(
+    State(state): State<AppState>,
+    Json(req): Json<OpenProjectRequest>,
+) -> Response {
+    let target = PathBuf::from(req.path.trim());
+    if !target.exists() || !target.is_dir() {
+        return (StatusCode::BAD_REQUEST, "Directory does not exist").into_response();
+    }
+    let new_root = fs::canonicalize(&target).unwrap_or(target);
+    let new_main = project::find_main_tex(&new_root);
+    let _ = recent::record_recent(&new_root);
+
+    let rt_handle = tokio::runtime::Handle::current();
+    let watcher = spawn_project_watcher(state.clone(), new_root.clone(), rt_handle).ok();
+    {
+        let mut guard = state.active.write().unwrap();
+        guard.root = new_root.clone();
+        guard.main_tex = new_main.clone();
+        guard._watcher = watcher;
+    }
+    *state.last_compile.lock().await = None;
+
+    let _ = state
+        .tx
+        .send(json!({ "type": "project_switched", "root": new_root.display().to_string() }).to_string());
+
+    if compiler::doctor().ready {
+        let st = state.clone();
+        tokio::spawn(async move {
+            trigger_compile(st).await;
+        });
+    }
+
+    let name = new_root
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| new_root.display().to_string());
+    Json(json!({
+        "switched": true,
+        "name": name,
+        "root": new_root.display().to_string(),
+        "main_tex": new_main,
+    }))
+    .into_response()
+}
+
+async fn api_remove_recent_project(Query(q): Query<FileQuery>) -> Response {
+    match recent::remove_recent(&q.path) {
+        Ok(list) => Json(json!({ "recent": list })).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
@@ -763,7 +894,7 @@ async fn api_restore_snapshot(
     State(state): State<AppState>,
     Json(req): Json<RestoreSnapshotRequest>,
 ) -> Response {
-    match snapshots::restore_snapshot(&state.root, &req.id) {
+    match snapshots::restore_snapshot(&state.root(), &req.id) {
         Ok(meta) => {
             let _ = state.tx.send(
                 json!({
@@ -796,7 +927,7 @@ struct LaunchAgentRequest {
 
 async fn api_agents(State(state): State<AppState>) -> Response {
     let installed = mcp_install::detect_installed_agents();
-    let snippet = mcp_install::print_snippet(&state.root, "all").unwrap_or_default();
+    let snippet = mcp_install::print_snippet(&state.root(), "all").unwrap_or_default();
     Json(json!({
         "installed": installed,
         "snippet": snippet,
@@ -808,7 +939,7 @@ async fn api_mcp_install(
     State(state): State<AppState>,
     Json(req): Json<McpInstallRequest>,
 ) -> Response {
-    match mcp_install::install_mcp_config(&state.root, &req.target) {
+    match mcp_install::install_mcp_config(&state.root(), &req.target) {
         Ok(paths) => {
             let list: Vec<String> = paths.into_iter().map(|p| p.display().to_string()).collect();
             Json(json!({
@@ -826,7 +957,7 @@ async fn api_agents_launch(
     State(state): State<AppState>,
     Json(req): Json<LaunchAgentRequest>,
 ) -> Response {
-    match mcp_install::launch_agent(&req.id, &state.root) {
+    match mcp_install::launch_agent(&req.id, &state.root()) {
         Ok(message) => Json(json!({ "ok": true, "message": message })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
@@ -855,7 +986,7 @@ async fn ws_terminal_handler(
     State(state): State<AppState>,
     Query(q): Query<TerminalQuery>,
 ) -> Response {
-    let root = state.root.clone();
+    let root = state.root().clone();
     ws.on_upgrade(move |socket| {
         terminal::handle_terminal_ws(socket, root, q.agent, q.prompt, q.cols, q.rows)
     })

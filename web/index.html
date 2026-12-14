@@ -878,7 +878,7 @@
       <div class="brand">
         <div class="logo-seal" aria-hidden="true">TeX</div>
         <span class="brand-title">OPEN-LATEX</span>
-        <span class="project-tag" id="projectName">loading</span>
+        <span class="project-tag" id="projectName" role="button" tabindex="0" style="cursor:pointer;" title="Switch project / recent projects">loading</span>
       </div>
 
       <div class="toolbar">
@@ -989,6 +989,7 @@
         <div class="tabs" role="tablist">
           <button class="tab active" id="tabDiag" role="tab">Diagnostics (0)</button>
           <button class="tab" id="tabSnaps" role="tab">Snapshots (0)</button>
+          <button class="tab" id="tabGit" role="tab">Git</button>
           <button class="tab" id="tabTerm" role="tab">Terminal / Agent</button>
         </div>
         <button id="diagToggle" style="padding:3px 9px;font-size:10px;">Collapse</button>
@@ -998,6 +999,9 @@
       </div>
       <div class="panel-body hidden" id="snapList">
         <div style="color:var(--ink-2);padding:4px 0;">No snapshots yet.</div>
+      </div>
+      <div class="panel-body hidden" id="gitPanel">
+        <div style="color:var(--ink-2);padding:4px 0;">Loading git history…</div>
       </div>
       <div class="panel-body hidden" id="termPanel">
         <div class="term-toolbar">
@@ -1039,6 +1043,32 @@
     </div>
     <div class="dialog-actions">
       <button id="diffCloseBtn" type="button">Close</button>
+    </div>
+  </dialog>
+
+  <!-- Snapshot Diff Modal -->
+  <dialog id="snapDiffDialog" style="width:min(820px,94vw);">
+    <h3>Snapshot Diff</h3>
+    <p class="dialog-sub" id="snapDiffMeta">Comparing snapshot against current file.</p>
+    <div id="snapDiffStats" style="display:flex;gap:8px;margin-bottom:8px;font-family:var(--font-mono-ui);font-size:11px;"></div>
+    <pre id="snapDiffBody" style="background:#11141c;color:#e5e7eb;border:3px solid #000;border-radius:12px;overflow:auto;max-height:56vh;padding:10px;font-family:var(--font-mono-ui);font-size:11.5px;line-height:1.45;margin:0;"></pre>
+    <div class="dialog-actions">
+      <button id="snapDiffRestoreBtn" class="primary" type="button">Restore Snapshot</button>
+      <button id="snapDiffCloseBtn" type="button">Close</button>
+    </div>
+  </dialog>
+
+  <!-- Recent Projects Switcher Modal -->
+  <dialog id="projectsDialog" style="width:min(620px,92vw);">
+    <h3>Projects</h3>
+    <p class="dialog-sub">Switch between recent LaTeX projects or open any local directory.</p>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <input id="openProjectPathInput" type="text" placeholder="/path/to/project or F:\my-paper" style="flex:1;padding:8px 10px;border:2.5px solid #000;border-radius:10px;font-family:var(--font-mono-ui);font-size:12px;background:#fff;color:#000;" />
+      <button id="openProjectPathBtn" class="primary" type="button">Open</button>
+    </div>
+    <div id="recentProjectsList" style="display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow:auto;"></div>
+    <div class="dialog-actions">
+      <button id="projectsCloseBtn" type="button">Close</button>
     </div>
   </dialog>
 
@@ -1559,6 +1589,14 @@
         const time = new Date(s.timestamp).toLocaleTimeString();
         const info = document.createElement("span");
         info.innerHTML = `<strong>${escapeHtml(s.path)}</strong> <span style="color:var(--ink-3)">${escapeHtml(s.reason)} · ${time} · ${s.size}B</span>`;
+        const actions = document.createElement("span");
+        actions.style.display = "inline-flex";
+        actions.style.gap = "6px";
+        const diffBtn = document.createElement("button");
+        diffBtn.textContent = "Diff";
+        diffBtn.style.padding = "2px 8px";
+        diffBtn.style.fontSize = "10px";
+        diffBtn.onclick = () => openSnapshotDiff(s);
         const btn = document.createElement("button");
         btn.textContent = "Restore";
         btn.style.padding = "2px 8px";
@@ -1572,11 +1610,158 @@
           });
           if (r.ok) { await openFile(s.path, true); loadSnapshots(); showToast(`Restored ${s.path}`); }
         };
+        actions.appendChild(diffBtn);
+        actions.appendChild(btn);
         row.appendChild(info);
-        row.appendChild(btn);
+        row.appendChild(actions);
         list.appendChild(row);
       }
     }
+
+    let _activeDiffSnap = null;
+    async function openSnapshotDiff(s) {
+      _activeDiffSnap = s;
+      el("snapDiffMeta").textContent = `${s.path} · ${s.reason} · ${new Date(s.timestamp).toLocaleString()} (snapshot → current)`;
+      el("snapDiffStats").innerHTML = "";
+      el("snapDiffBody").textContent = "Computing diff…";
+      el("snapDiffDialog").showModal();
+      const r = await fetch(`/api/snapshots/diff?id=${encodeURIComponent(s.id)}`);
+      if (!r.ok) {
+        el("snapDiffBody").textContent = await r.text();
+        return;
+      }
+      const d = await r.json();
+      el("snapDiffStats").innerHTML = `<span class="status-box" style="background:#dcfce7;color:#14532d;">+${d.added} added</span><span class="status-box" style="background:#fee2e2;color:#7f1d1d;">-${d.removed} removed</span>${d.truncated ? '<span class="status-box">truncated at 1200 lines</span>' : ''}`;
+      const body = el("snapDiffBody");
+      body.innerHTML = "";
+      for (const ln of d.lines) {
+        const div = document.createElement("div");
+        const prefix = ln.kind === "add" ? "+" : ln.kind === "del" ? "-" : " ";
+        const oldN = ln.old_line != null ? String(ln.old_line).padStart(4, " ") : "    ";
+        const newN = ln.new_line != null ? String(ln.new_line).padStart(4, " ") : "    ";
+        if (ln.kind === "add") { div.style.background = "rgba(34,197,94,0.2)"; div.style.color = "#86efac"; }
+        else if (ln.kind === "del") { div.style.background = "rgba(255,102,65,0.24)"; div.style.color = "#fca5a5"; }
+        div.textContent = `${oldN} ${newN} ${prefix} ${ln.text}`;
+        body.appendChild(div);
+      }
+      if (d.lines.length === 0) body.textContent = "(no differences)";
+    }
+    el("snapDiffCloseBtn").onclick = () => el("snapDiffDialog").close();
+    el("snapDiffRestoreBtn").onclick = async () => {
+      if (!_activeDiffSnap) return;
+      const s = _activeDiffSnap;
+      if (!confirm(`Restore ${s.path}?`)) return;
+      const r = await fetch("/api/snapshots/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: s.id }),
+      });
+      if (r.ok) {
+        el("snapDiffDialog").close();
+        await openFile(s.path, true);
+        loadSnapshots();
+        showToast(`Restored ${s.path}`);
+      }
+    };
+
+    async function loadGitHistory() {
+      const panel = el("gitPanel");
+      const r = await fetch("/api/git/history");
+      if (!r.ok) { panel.textContent = "Unable to load git history."; return; }
+      const g = await r.json();
+      if (!g.is_repo) {
+        panel.innerHTML = '<div style="color:var(--ink-2);padding:4px 0;">Not a git repository. Run <code>git init</code> in this folder to track commits here.</div>';
+        return;
+      }
+      el("tabGit").textContent = g.branch ? `Git (${g.branch})` : "Git";
+      panel.innerHTML = "";
+      if (g.dirty && g.dirty.length > 0) {
+        const dirtyBox = document.createElement("div");
+        dirtyBox.style.cssText = "padding:4px 0 8px;border-bottom:1.5px dashed rgba(0,0,0,0.2);margin-bottom:6px;font-family:var(--font-mono-ui);font-size:11px;";
+        dirtyBox.innerHTML = `<strong>Uncommitted (${g.dirty.length}):</strong> ` + g.dirty.slice(0, 8).map(escapeHtml).join(", ") + (g.dirty.length > 8 ? "…" : "");
+        panel.appendChild(dirtyBox);
+      }
+      if (!g.commits || g.commits.length === 0) {
+        const empty = document.createElement("div");
+        empty.style.color = "var(--ink-2)";
+        empty.textContent = "No commits yet.";
+        panel.appendChild(empty);
+        return;
+      }
+      for (const c of g.commits) {
+        const row = document.createElement("div");
+        row.className = "snap-item";
+        row.innerHTML = `<span><code style="font-weight:700;">${escapeHtml(c.hash)}</code> ${escapeHtml(c.subject)}</span><span style="color:var(--ink-3);font-size:10.5px;">${escapeHtml(c.author)} · ${escapeHtml(c.date)}</span>`;
+        panel.appendChild(row);
+      }
+    }
+
+    async function openProjectsModal() {
+      el("projectsDialog").showModal();
+      const list = el("recentProjectsList");
+      list.innerHTML = '<div style="color:#fff;font-size:12px;">Loading…</div>';
+      const r = await fetch("/api/projects");
+      if (!r.ok) { list.textContent = "Failed to load projects."; return; }
+      const data = await r.json();
+      list.innerHTML = "";
+      const recent = data.recent || [];
+      if (recent.length === 0) {
+        list.innerHTML = '<div style="color:#fff;font-size:12px;">No recent projects yet.</div>';
+        return;
+      }
+      for (const p of recent) {
+        const isCurrent = data.current && p.path === data.current.path;
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#fff;border:2.5px solid #000;border-radius:10px;color:#000;";
+        const meta = document.createElement("div");
+        meta.style.cssText = "min-width:0;flex:1;";
+        meta.innerHTML = `<div style="font-weight:700;font-size:12.5px;">${escapeHtml(p.name)}${isCurrent ? ' <span style="background:#feef32;padding:1px 6px;border:1.5px solid #000;border-radius:999px;font-size:9.5px;">ACTIVE</span>' : ''}</div><div style="font-family:var(--font-mono-ui);font-size:10.5px;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.path)}</div>`;
+        const btns = document.createElement("div");
+        btns.style.cssText = "display:flex;gap:6px;";
+        if (!isCurrent) {
+          const openBtn = document.createElement("button");
+          openBtn.textContent = "Open";
+          openBtn.className = "primary";
+          openBtn.style.cssText = "padding:3px 9px;font-size:10.5px;";
+          openBtn.onclick = () => switchProjectTo(p.path);
+          btns.appendChild(openBtn);
+          const rmBtn = document.createElement("button");
+          rmBtn.textContent = "×";
+          rmBtn.title = "Remove from recent list";
+          rmBtn.style.cssText = "padding:3px 8px;font-size:11px;";
+          rmBtn.onclick = async () => {
+            await fetch(`/api/projects/recent?path=${encodeURIComponent(p.path)}`, { method: "DELETE" });
+            openProjectsModal();
+          };
+          btns.appendChild(rmBtn);
+        }
+        row.appendChild(meta);
+        row.appendChild(btns);
+        list.appendChild(row);
+      }
+    }
+
+    async function switchProjectTo(path) {
+      const r = await fetch("/api/projects/open", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      if (!r.ok) {
+        showToast(await r.text() || "Failed to open project");
+        return;
+      }
+      el("projectsDialog").close();
+      window.location.reload();
+    }
+
+    el("projectName").onclick = openProjectsModal;
+    el("projectName").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") openProjectsModal(); };
+    el("projectsCloseBtn").onclick = () => el("projectsDialog").close();
+    el("openProjectPathBtn").onclick = () => {
+      const p = el("openProjectPathInput").value.trim();
+      if (p) switchProjectTo(p);
+    };
 
     function jumpToLine(lineNum) {
       const lines = editor.value.split("\n");
@@ -1772,6 +1957,8 @@
         } else if (msg.type === "compile_done") {
           clearTimeout(window._slowCompileHint);
           handleCompileResult(msg.result);
+        } else if (msg.type === "project_switched") {
+          window.location.reload();
         } else if (msg.type === "file_changed") {
           for (const f of msg.files) state.agentTouched.add(f);
           loadFiles();
@@ -1850,15 +2037,19 @@
       if (tab === "term") el("app").classList.remove("diag-collapsed");
       el("tabDiag").classList.toggle("active", tab === "diag");
       el("tabSnaps").classList.toggle("active", tab === "snaps");
+      el("tabGit").classList.toggle("active", tab === "git");
       el("tabTerm").classList.toggle("active", tab === "term");
       el("diagList").classList.toggle("hidden", tab !== "diag");
       el("snapList").classList.toggle("hidden", tab !== "snaps");
+      el("gitPanel").classList.toggle("hidden", tab !== "git");
       el("termPanel").classList.toggle("hidden", tab !== "term");
       if (tab === "snaps") loadSnapshots();
+      if (tab === "git") loadGitHistory();
       if (tab === "term" && window._fitTerm) setTimeout(() => window._fitTerm(), 60);
     }
     el("tabDiag").onclick = () => switchBottomTab("diag");
     el("tabSnaps").onclick = () => switchBottomTab("snaps");
+    el("tabGit").onclick = () => switchBottomTab("git");
     el("tabTerm").onclick = () => switchBottomTab("term");
 
     // Embedded Terminal (locally vendored xterm.js + FitAddon, 100% offline)

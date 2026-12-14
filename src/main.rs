@@ -4,6 +4,7 @@ mod diff_pdf;
 mod mcp;
 mod mcp_install;
 mod project;
+mod recent;
 mod server;
 mod snapshots;
 mod synctex;
