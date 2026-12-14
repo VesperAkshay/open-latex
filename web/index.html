@@ -262,11 +262,18 @@
       color: inherit;
     }
 
-    /* Main Split Workspace */
+    /* Main Split Workspace — generous preview proportion like modern studios */
     main {
       display: grid;
-      grid-template-columns: 204px 1fr 1fr;
+      grid-template-columns: 188px 1fr 1.18fr;
       min-height: 0;
+    }
+    .app.preview-wide main {
+      grid-template-columns: 0px 0.8fr 1.2fr;
+    }
+    .app.preview-wide aside.files {
+      overflow: hidden;
+      border-right: 0;
     }
 
     aside.files {
@@ -500,13 +507,14 @@
     }
     .toast.show { opacity: 1; }
 
-    /* PDF Drafting Well */
+    /* PDF Drafting Well — clean Prism-style HiDPI canvas viewer */
     .preview-pane {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
       background: var(--well);
+      position: relative;
     }
     .preview-controls {
       display: flex;
@@ -521,6 +529,29 @@
       flex: 1;
       min-height: 0;
       display: flex;
+      overflow: hidden;
+    }
+    .pdf-scroll {
+      flex: 1;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: auto;
+      padding: 20px 22px 68px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+    .pdf-page-sheet {
+      background: #ffffff;
+      border-radius: 3px;
+      box-shadow: 0 1px 3px rgba(26, 25, 22, 0.08), 0 8px 28px rgba(26, 25, 22, 0.12);
+      overflow: hidden;
+      flex-shrink: 0;
+      line-height: 0;
+    }
+    .pdf-page-sheet canvas {
+      display: block;
     }
     .pdf-frame {
       width: 100%;
@@ -528,16 +559,61 @@
       border: 0;
       background: var(--well);
     }
+    .compare-side .pdf-scroll,
     .compare-side .pdf-frame {
       width: 50%;
       border-right: 1px solid var(--rule-strong);
+      padding-left: 12px;
+      padding-right: 12px;
     }
-    .compare-overlay .pdf-ref {
+    .compare-overlay .pdf-ref-layer {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
+    }
+    .pdf-dock {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 8px;
+      background: var(--sheet);
+      border: 1px solid var(--rule-strong);
+      border-radius: 999px;
+      box-shadow: var(--shadow-lg);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .pdf-dock button {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      padding: 3px 7px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .pdf-dock button:hover {
+      background: var(--paper-2);
+      color: var(--ink);
+    }
+    .pdf-dock .dock-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--rule);
+      margin: 0 3px;
+    }
+    .pdf-dock .dock-val {
+      min-width: 44px;
+      text-align: center;
+      color: var(--ink);
+      font-weight: 500;
     }
     .empty-state {
       position: absolute;
@@ -823,11 +899,26 @@
               <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:72px;accent-color:var(--accent);" />
             </label>
             <button id="modeBtn" class="hidden" style="padding:2px 7px;font-size:11px;">Overlay</button>
+            <button id="widePreviewBtn" class="ghost" style="padding:2px 7px;font-size:11px;" title="Expand PDF preview">Expand</button>
           </div>
         </div>
         <div class="preview-body" id="previewBody">
-          <iframe class="pdf-frame" id="pdfFrame" title="Compiled PDF preview"></iframe>
-          <iframe class="pdf-frame pdf-ref hidden" id="refFrame" title="Reference PDF preview"></iframe>
+          <div class="pdf-scroll" id="pdfPages"></div>
+          <div class="pdf-scroll pdf-ref-layer hidden" id="refPages"></div>
+          <iframe class="pdf-frame hidden" id="pdfFrame" title="Compiled PDF preview fallback"></iframe>
+          <iframe class="pdf-frame pdf-ref-layer hidden" id="refFrame" title="Reference PDF preview fallback"></iframe>
+          <div class="pdf-dock hidden" id="pdfDock" aria-label="PDF viewer controls">
+            <button id="pdfPrevBtn" title="Previous page">‹</button>
+            <span class="dock-val" id="pdfPageInfo">1 / 1</span>
+            <button id="pdfNextBtn" title="Next page">›</button>
+            <span class="dock-sep"></span>
+            <button id="pdfZoomOutBtn" title="Zoom out">−</button>
+            <span class="dock-val" id="pdfZoomInfo">Fit</span>
+            <button id="pdfZoomInBtn" title="Zoom in">+</button>
+            <button id="pdfFitBtn" title="Fit page width">Fit</button>
+            <span class="dock-sep"></span>
+            <a id="pdfDownloadBtn" href="/api/pdf" download="main.pdf" style="text-decoration:none;color:var(--ink-2);padding:3px 7px;border-radius:999px;font-size:12px;font-weight:500;" title="Download PDF">PDF ↓</a>
+          </div>
           <div class="empty-state hidden" id="emptyPdf">
             <div class="empty-card">
               <h4>Ready to typeset</h4>
@@ -1130,10 +1221,191 @@
       el("compileText").textContent = label;
     }
 
-    function refreshPdf() {
-      el("pdfFrame").src = "/api/pdf?t=" + Date.now();
-      el("emptyPdf").classList.add("hidden");
+    // Modern HiDPI PDF.js canvas viewer (Prism-style full-width paper sheets, iframe fallback when offline)
+    const pdfState = {
+      lib: null,
+      failedCdn: false,
+      doc: null,
+      refDoc: null,
+      zoomMode: "fit", // "fit" | "manual"
+      scale: 1.0,
+      pageCount: 0,
+      currentPage: 1,
+      lastUrl: null,
+      refUrl: null,
+      renderObs: null,
+    };
+
+    async function ensurePdfJs() {
+      if (pdfState.lib) return pdfState.lib;
+      if (pdfState.failedCdn) return null;
+      try {
+        const mod = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+        mod.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+        pdfState.lib = mod;
+        return mod;
+      } catch (_) {
+        pdfState.failedCdn = true;
+        return null;
+      }
     }
+
+    async function renderPdfContainer(pdfDoc, container) {
+      if (!pdfDoc) return;
+      const prevScrollTop = container.scrollTop;
+      const availWidth = Math.max(260, container.clientWidth - 44);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Compute scale for first page when in "fit" mode so pages fill the pane crisply
+      const firstPage = await pdfDoc.getPage(1);
+      const baseViewport = firstPage.getViewport({ scale: 1 });
+      const scale = pdfState.zoomMode === "fit"
+        ? Math.max(0.5, Math.min(2.6, availWidth / baseViewport.width))
+        : pdfState.scale;
+      pdfState.scale = scale;
+
+      const frag = document.createDocumentFragment();
+      for (let num = 1; num <= pdfDoc.numPages; num++) {
+        const page = num === 1 ? firstPage : await pdfDoc.getPage(num);
+        const vp = page.getViewport({ scale });
+        const sheet = document.createElement("div");
+        sheet.className = "pdf-page-sheet";
+        sheet.dataset.page = String(num);
+        sheet.style.width = `${Math.floor(vp.width)}px`;
+        sheet.style.height = `${Math.floor(vp.height)}px`;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.floor(vp.width * dpr);
+        canvas.height = Math.floor(vp.height * dpr);
+        canvas.style.width = `${Math.floor(vp.width)}px`;
+        canvas.style.height = `${Math.floor(vp.height)}px`;
+        sheet.appendChild(canvas);
+        frag.appendChild(sheet);
+
+        const ctx = canvas.getContext("2d");
+        await page.render({
+          canvasContext: ctx,
+          viewport: vp,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        }).promise;
+      }
+
+      container.innerHTML = "";
+      container.appendChild(frag);
+      container.scrollTop = prevScrollTop;
+
+      if (container === el("pdfPages")) {
+        pdfState.pageCount = pdfDoc.numPages;
+        el("pdfPageInfo").textContent = `${Math.min(pdfState.currentPage, pdfDoc.numPages)} / ${pdfDoc.numPages}`;
+        el("pdfZoomInfo").textContent = pdfState.zoomMode === "fit" ? "Fit" : `${Math.round(scale * 100)}%`;
+        el("pdfDock").classList.remove("hidden");
+      }
+    }
+
+    async function refreshPdf() {
+      const url = "/api/pdf?t=" + Date.now();
+      pdfState.lastUrl = url;
+      el("emptyPdf").classList.add("hidden");
+      const lib = await ensurePdfJs();
+      if (!lib) {
+        // Offline fallback to built-in browser PDF viewer
+        el("pdfPages").classList.add("hidden");
+        el("pdfDock").classList.add("hidden");
+        el("pdfFrame").classList.remove("hidden");
+        el("pdfFrame").src = url;
+        return;
+      }
+      el("pdfFrame").classList.add("hidden");
+      el("pdfPages").classList.remove("hidden");
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        const doc = await lib.getDocument({ data: buf }).promise;
+        pdfState.doc = doc;
+        await renderPdfContainer(doc, el("pdfPages"));
+      } catch (_) {}
+    }
+
+    async function refreshRefPdf() {
+      const url = "/api/reference-pdf?t=" + Date.now();
+      pdfState.refUrl = url;
+      const lib = await ensurePdfJs();
+      if (!lib) {
+        el("refFrame").src = url;
+        return;
+      }
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        pdfState.refDoc = await lib.getDocument({ data: buf }).promise;
+        if (state.compareMode !== "off") {
+          await renderPdfContainer(pdfState.refDoc, el("refPages"));
+        }
+      } catch (_) {}
+    }
+
+    function scrollToPdfPage(pageNum) {
+      const clamped = Math.max(1, Math.min(pdfState.pageCount || 1, pageNum));
+      pdfState.currentPage = clamped;
+      el("pdfPageInfo").textContent = `${clamped} / ${pdfState.pageCount || 1}`;
+      const target = el("pdfPages").querySelector(`[data-page="${clamped}"]`);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    el("pdfPages").addEventListener("scroll", () => {
+      const box = el("pdfPages");
+      const mid = box.scrollTop + box.clientHeight * 0.35;
+      const sheets = box.querySelectorAll(".pdf-page-sheet");
+      for (const s of sheets) {
+        if (s.offsetTop <= mid && s.offsetTop + s.offsetHeight >= mid) {
+          const p = Number(s.dataset.page) || 1;
+          if (p !== pdfState.currentPage) {
+            pdfState.currentPage = p;
+            el("pdfPageInfo").textContent = `${p} / ${pdfState.pageCount || 1}`;
+          }
+          break;
+        }
+      }
+    });
+
+    el("pdfPrevBtn").onclick = () => scrollToPdfPage(pdfState.currentPage - 1);
+    el("pdfNextBtn").onclick = () => scrollToPdfPage(pdfState.currentPage + 1);
+    el("pdfZoomOutBtn").onclick = () => {
+      pdfState.zoomMode = "manual";
+      pdfState.scale = Math.max(0.5, pdfState.scale - 0.15);
+      if (pdfState.doc) renderPdfContainer(pdfState.doc, el("pdfPages"));
+    };
+    el("pdfZoomInBtn").onclick = () => {
+      pdfState.zoomMode = "manual";
+      pdfState.scale = Math.min(2.6, pdfState.scale + 0.15);
+      if (pdfState.doc) renderPdfContainer(pdfState.doc, el("pdfPages"));
+    };
+    el("pdfFitBtn").onclick = () => {
+      pdfState.zoomMode = "fit";
+      if (pdfState.doc) renderPdfContainer(pdfState.doc, el("pdfPages"));
+    };
+    el("widePreviewBtn").onclick = () => {
+      const wide = el("app").classList.toggle("preview-wide");
+      el("widePreviewBtn").textContent = wide ? "Normal" : "Expand";
+      setTimeout(() => {
+        if (pdfState.doc && pdfState.zoomMode === "fit") renderPdfContainer(pdfState.doc, el("pdfPages"));
+      }, 60);
+    };
+
+    // Re-fit PDF smoothly when window or pane resizes
+    let _pdfResizeTimer = null;
+    new ResizeObserver(() => {
+      if (pdfState.zoomMode !== "fit" || !pdfState.doc) return;
+      clearTimeout(_pdfResizeTimer);
+      _pdfResizeTimer = setTimeout(() => {
+        renderPdfContainer(pdfState.doc, el("pdfPages"));
+        if (pdfState.refDoc && state.compareMode !== "off") {
+          renderPdfContainer(pdfState.refDoc, el("refPages"));
+        }
+      }, 160);
+    }).observe(el("pdfPages"));
 
     function renderDiagnostics(result) {
       const list = el("diagList");
@@ -1292,21 +1564,28 @@
 
     function updateCompareUI() {
       const body = el("previewBody");
-      const ref = el("refFrame");
+      const useFallback = pdfState.failedCdn;
+      const ref = useFallback ? el("refFrame") : el("refPages");
+      const otherRef = useFallback ? el("refPages") : el("refFrame");
       const slider = el("overlayControl");
       const modeBtn = el("modeBtn");
+      otherRef.classList.add("hidden");
+
       if (!state.hasRefPdf || state.compareMode === "off") {
         body.className = "preview-body";
         ref.classList.add("hidden");
         slider.classList.add("hidden");
         modeBtn.classList.add("hidden");
         el("compareBtn").classList.remove("active");
+        if (pdfState.doc && pdfState.zoomMode === "fit") renderPdfContainer(pdfState.doc, el("pdfPages"));
         return;
       }
       el("compareBtn").classList.add("active");
       modeBtn.classList.remove("hidden");
       ref.classList.remove("hidden");
-      if (!ref.src) ref.src = "/api/reference-pdf?t=" + Date.now();
+      if (!pdfState.refUrl) refreshRefPdf();
+      else if (!useFallback && pdfState.refDoc) renderPdfContainer(pdfState.refDoc, el("refPages"));
+
       if (state.compareMode === "side") {
         body.className = "preview-body compare-side";
         ref.style.opacity = "1";
@@ -1317,6 +1596,9 @@
         ref.style.opacity = el("opacitySlider").value;
         slider.classList.remove("hidden");
         modeBtn.textContent = "Side-by-side";
+      }
+      if (pdfState.doc && pdfState.zoomMode === "fit") {
+        setTimeout(() => renderPdfContainer(pdfState.doc, el("pdfPages")), 40);
       }
     }
 
@@ -1349,7 +1631,7 @@
         } else if (msg.type === "pdf_imported") {
           state.hasRefPdf = true;
           setRefPdfControlsVisible(true);
-          el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
+          refreshRefPdf();
           showToast("Reference PDF staged for cloning");
         }
       };
@@ -1507,7 +1789,7 @@
         state.hasRefPdf = true;
         state.compareMode = "side";
         setRefPdfControlsVisible(true);
-        el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
+        await refreshRefPdf();
         updateCompareUI();
         showToast("Staged! Click AI Clone or open a local agent.");
       } else {
@@ -1632,7 +1914,10 @@
 
     el("compareBtn").onclick = () => { state.compareMode = state.compareMode === "off" ? "side" : "off"; updateCompareUI(); };
     el("modeBtn").onclick = () => { state.compareMode = state.compareMode === "side" ? "overlay" : "side"; updateCompareUI(); };
-    el("opacitySlider").oninput = () => { el("refFrame").style.opacity = el("opacitySlider").value; };
+    el("opacitySlider").oninput = () => {
+      el("refPages").style.opacity = el("opacitySlider").value;
+      el("refFrame").style.opacity = el("opacitySlider").value;
+    };
 
     (async () => {
       await loadInfo();
