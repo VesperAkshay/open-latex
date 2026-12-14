@@ -1,0 +1,381 @@
+use anyhow::{bail, Context, Result};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Instant;
+
+use crate::project;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Diagnostic {
+    pub severity: String, // "error" | "warning" | "info"
+    pub file: Option<String>,
+    pub line: Option<u32>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompileResult {
+    pub ok: bool,
+    pub engine: String,
+    pub main_tex: String,
+    pub pdf_path: Option<String>,
+    pub duration_ms: u128,
+    pub timestamp: String,
+    pub diagnostics: Vec<Diagnostic>,
+    pub log_tail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DoctorReport {
+    pub tectonic_path: Option<String>,
+    pub pdflatex_path: Option<String>,
+    pub xelatex_path: Option<String>,
+    pub lualatex_path: Option<String>,
+    pub pdftoppm_path: Option<String>,
+    pub pdftotext_path: Option<String>,
+    pub ready: bool,
+    pub hint: String,
+}
+
+pub fn open_latex_bin_dir() -> PathBuf {
+    let home = env::var("HOME")
+        .or_else(|_| env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join(".open-latex").join("bin")
+}
+
+pub fn find_binary(name: &str) -> Option<PathBuf> {
+    let local = open_latex_bin_dir().join(name);
+    if local.is_file() {
+        return Some(local);
+    }
+    let path_var = env::var_os("PATH")?;
+    for dir in env::split_paths(&path_var) {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        {
+            let candidate_exe = dir.join(format!("{name}.exe"));
+            if candidate_exe.is_file() {
+                return Some(candidate_exe);
+            }
+        }
+    }
+    None
+}
+
+pub fn doctor() -> DoctorReport {
+    let tectonic = find_binary("tectonic").map(|p| p.display().to_string());
+    let pdflatex = find_binary("pdflatex").map(|p| p.display().to_string());
+    let xelatex = find_binary("xelatex").map(|p| p.display().to_string());
+    let lualatex = find_binary("lualatex").map(|p| p.display().to_string());
+    let pdftoppm = find_binary("pdftoppm").map(|p| p.display().to_string());
+    let pdftotext = find_binary("pdftotext").map(|p| p.display().to_string());
+
+    let ready = tectonic.is_some() || pdflatex.is_some() || xelatex.is_some() || lualatex.is_some();
+    let hint = if ready {
+        "Ready to compile LaTeX documents.".to_string()
+    } else {
+        "No LaTeX engine found. Run `open-latex setup` to auto-install Tectonic (~20 MB).".to_string()
+    };
+
+    DoctorReport {
+        tectonic_path: tectonic,
+        pdflatex_path: pdflatex,
+        xelatex_path: xelatex,
+        lualatex_path: lualatex,
+        pdftoppm_path: pdftoppm,
+        pdftotext_path: pdftotext,
+        ready,
+        hint,
+    }
+}
+
+pub fn select_engine(preferred: &str) -> Result<(String, PathBuf)> {
+    if preferred != "auto" {
+        if let Some(bin) = find_binary(preferred) {
+            return Ok((preferred.to_string(), bin));
+        }
+        bail!("Requested engine '{preferred}' was not found. Run `open-latex setup` or install it on PATH.");
+    }
+    for candidate in ["tectonic", "pdflatex", "xelatex", "lualatex"] {
+        if let Some(bin) = find_binary(candidate) {
+            return Ok((candidate.to_string(), bin));
+        }
+    }
+    bail!("No LaTeX engine found. Run `open-latex setup` to install Tectonic.")
+}
+
+pub fn setup_tectonic() -> Result<PathBuf> {
+    if let Some(existing) = find_binary("tectonic") {
+        return Ok(existing);
+    }
+
+    let bin_dir = open_latex_bin_dir();
+    fs::create_dir_all(&bin_dir)?;
+
+    let arch = env::consts::ARCH;
+    let os = env::consts::OS;
+    let target = match (os, arch) {
+        ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
+        ("linux", "aarch64") => "aarch64-unknown-linux-musl",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        _ => bail!("Automatic Tectonic install is not supported on {os}/{arch}. Please install Tectonic manually from https://tectonic-typesetting.github.io/"),
+    };
+
+    let version = "0.15.0";
+    let url = format!(
+        "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40{version}/tectonic-{version}-{target}.tar.gz"
+    );
+    let archive = bin_dir.join("tectonic.tar.gz");
+
+    println!("Downloading Tectonic {version} ({target})...");
+    let status = Command::new("curl")
+        .args(["-fsSL", &url, "-o"])
+        .arg(&archive)
+        .status()
+        .context("Failed to run curl to download Tectonic")?;
+    if !status.success() {
+        bail!("Failed to download Tectonic from {url}");
+    }
+
+    let tar_status = Command::new("tar")
+        .args(["-xzf"])
+        .arg(&archive)
+        .args(["-C"])
+        .arg(&bin_dir)
+        .status()
+        .context("Failed to extract Tectonic archive")?;
+    let _ = fs::remove_file(&archive);
+    if !tar_status.success() {
+        bail!("Failed to extract Tectonic archive");
+    }
+
+    let bin_path = bin_dir.join("tectonic");
+    if !bin_path.exists() {
+        bail!("Expected tectonic binary at {}", bin_path.display());
+    }
+
+    println!("Installed Tectonic to {}", bin_path.display());
+    Ok(bin_path)
+}
+
+pub fn compile_project(root: &Path, main_tex: Option<&str>, preferred_engine: &str) -> CompileResult {
+    let start = Instant::now();
+    let main = main_tex
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| project::find_main_tex(root));
+    let timestamp = Utc::now().to_rfc3339();
+
+    let (engine_name, engine_bin) = match select_engine(preferred_engine) {
+        Ok(pair) => pair,
+        Err(e) => {
+            return CompileResult {
+                ok: false,
+                engine: preferred_engine.to_string(),
+                main_tex: main,
+                pdf_path: None,
+                duration_ms: start.elapsed().as_millis(),
+                timestamp,
+                diagnostics: vec![Diagnostic {
+                    severity: "error".to_string(),
+                    file: None,
+                    line: None,
+                    message: e.to_string(),
+                }],
+                log_tail: e.to_string(),
+            };
+        }
+    };
+
+    let build_dir = root.join("build");
+    let _ = fs::create_dir_all(&build_dir);
+    let main_path = root.join(&main);
+    let pdf_path = project::output_pdf_path(root, &main);
+
+    let output_res = if engine_name == "tectonic" {
+        Command::new(&engine_bin)
+            .current_dir(root)
+            .args([
+                "-X",
+                "compile",
+                &main,
+                "--outdir",
+                "build",
+                "--keep-logs",
+                "--synctex",
+            ])
+            .output()
+    } else {
+        Command::new(&engine_bin)
+            .current_dir(root)
+            .args([
+                "-interaction=nonstopmode",
+                "-file-line-error",
+                "-synctex=1",
+                "-output-directory=build",
+            ])
+            .arg(&main_path)
+            .output()
+    };
+
+    let duration_ms = start.elapsed().as_millis();
+
+    match output_res {
+        Ok(out) => {
+            let combined = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let diagnostics = parse_diagnostics(&combined);
+            let ok = out.status.success() && pdf_path.exists();
+            let log_tail = tail_lines(&combined, 60);
+
+            CompileResult {
+                ok,
+                engine: engine_name,
+                main_tex: main,
+                pdf_path: if ok {
+                    Some(
+                        pdf_path
+                            .strip_prefix(root)
+                            .unwrap_or(&pdf_path)
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    )
+                } else {
+                    None
+                },
+                duration_ms,
+                timestamp,
+                diagnostics,
+                log_tail,
+            }
+        }
+        Err(e) => CompileResult {
+            ok: false,
+            engine: engine_name,
+            main_tex: main,
+            pdf_path: None,
+            duration_ms,
+            timestamp,
+            diagnostics: vec![Diagnostic {
+                severity: "error".to_string(),
+                file: None,
+                line: None,
+                message: format!("Failed to spawn compiler: {e}"),
+            }],
+            log_tail: e.to_string(),
+        },
+    }
+}
+
+pub fn render_pdf_page(pdf: &Path, page: u32, out_png: &Path) -> Result<PathBuf> {
+    let pdftoppm = find_binary("pdftoppm")
+        .context("pdftoppm not found. Install poppler-utils (e.g. `apt install poppler-utils` or `brew install poppler`) to render PDF pages to PNG.")?;
+
+    if let Some(parent) = out_png.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let prefix = out_png.with_extension("");
+    let page_str = page.to_string();
+    let status = Command::new(pdftoppm)
+        .args(["-png", "-r", "180", "-singlefile", "-f", &page_str, "-l", &page_str])
+        .arg(pdf)
+        .arg(&prefix)
+        .status()
+        .context("Failed to execute pdftoppm")?;
+
+    if !status.success() {
+        bail!("pdftoppm failed with status {status}");
+    }
+
+    let expected = prefix.with_extension("png");
+    if expected != out_png && expected.exists() {
+        fs::rename(&expected, out_png)?;
+    }
+    Ok(out_png.to_path_buf())
+}
+
+fn parse_diagnostics(log: &str) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    for raw_line in log.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        // Tectonic / file-line-error style: `error: main.tex:12: Undefined control sequence`
+        if let Some(rest) = line.strip_prefix("error:") {
+            let (file, ln, msg) = extract_file_line(rest.trim());
+            diags.push(Diagnostic {
+                severity: "error".to_string(),
+                file,
+                line: ln,
+                message: msg,
+            });
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("warning:") {
+            let (file, ln, msg) = extract_file_line(rest.trim());
+            diags.push(Diagnostic {
+                severity: "warning".to_string(),
+                file,
+                line: ln,
+                message: msg,
+            });
+            continue;
+        }
+        // TeX `! ...` error lines
+        if let Some(msg) = line.strip_prefix('!') {
+            diags.push(Diagnostic {
+                severity: "error".to_string(),
+                file: None,
+                line: None,
+                message: msg.trim().to_string(),
+            });
+            continue;
+        }
+        // file:line: message format from -file-line-error
+        if line.contains(".tex:") {
+            let (file, ln, msg) = extract_file_line(line);
+            if ln.is_some() {
+                diags.push(Diagnostic {
+                    severity: "error".to_string(),
+                    file,
+                    line: ln,
+                    message: msg,
+                });
+            }
+        }
+    }
+    diags
+}
+
+fn extract_file_line(s: &str) -> (Option<String>, Option<u32>, String) {
+    let parts: Vec<&str> = s.splitn(3, ':').collect();
+    if parts.len() == 3 {
+        if let Ok(line_num) = parts[1].trim().parse::<u32>() {
+            return (
+                Some(parts[0].trim().to_string()),
+                Some(line_num),
+                parts[2].trim().to_string(),
+            );
+        }
+    }
+    (None, None, s.to_string())
+}
+
+fn tail_lines(text: &str, max_lines: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(max_lines);
+    lines[start..].join("\n")
+}

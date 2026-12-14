@@ -1,0 +1,23 @@
+[package]
+name = "open-latex"
+version = "0.1.0"
+edition = "2021"
+description = "Fast local LaTeX editor with Tectonic compilation, PDF-to-LaTeX cloning handoff, and native local coding agent support (CLI + MCP)"
+license = "MIT"
+
+[[bin]]
+name = "open-latex"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws", "multipart"] }
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+notify = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

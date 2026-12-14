@@ -1,0 +1,376 @@
+use anyhow::Result;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Multipart, Query, State};
+use axum::http::{header, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use futures_util::{SinkExt, StreamExt};
+use notify::{Event, RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::fs;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::{broadcast, Mutex};
+
+use crate::{clone_pdf, compiler, project};
+
+const INDEX_HTML: &str = include_str!("../web/index.html");
+
+#[derive(Clone)]
+struct AppState {
+    root: PathBuf,
+    engine: String,
+    main_tex: String,
+    last_compile: Arc<Mutex<Option<compiler::CompileResult>>>,
+    compile_lock: Arc<Mutex<()>>,
+    tx: broadcast::Sender<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct FileQuery {
+    path: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SaveFileRequest {
+    path: String,
+    content: String,
+    #[serde(default)]
+    compile: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct InfoResponse {
+    project_name: String,
+    root: String,
+    main_tex: String,
+    engine: String,
+    doctor: compiler::DoctorReport,
+}
+
+pub async fn run_server(
+    root: PathBuf,
+    host: &str,
+    port: u16,
+    engine: &str,
+    open_browser: bool,
+) -> Result<()> {
+    let root = fs::canonicalize(&root).unwrap_or(root);
+    let main_tex = project::find_main_tex(&root);
+    let (tx, _rx) = broadcast::channel::<String>(64);
+
+    let state = AppState {
+        root: root.clone(),
+        engine: engine.to_string(),
+        main_tex,
+        last_compile: Arc::new(Mutex::new(None)),
+        compile_lock: Arc::new(Mutex::new(())),
+        tx: tx.clone(),
+    };
+
+    // Start filesystem watcher so edits by local coding agents hot-reload immediately
+    let watch_state = state.clone();
+    let watch_root = root.clone();
+    let rt_handle = tokio::runtime::Handle::current();
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+        if let Ok(event) = res {
+            let relevant: Vec<String> = event
+                .paths
+                .iter()
+                .filter_map(|p| {
+                    let rel = p.strip_prefix(&watch_root).ok()?;
+                    let s = rel.to_string_lossy().replace('\\', "/");
+                    if s.starts_with("build/")
+                        || s.starts_with(".open-latex/")
+                        || s.starts_with(".git/")
+                        || s.ends_with('~')
+                        || s.ends_with(".swp")
+                    {
+                        return None;
+                    }
+                    let is_doc = s.ends_with(".tex")
+                        || s.ends_with(".bib")
+                        || s.ends_with(".cls")
+                        || s.ends_with(".sty");
+                    if is_doc {
+                        Some(s)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+
+            if !relevant.is_empty() {
+                let st = watch_state.clone();
+                rt_handle.spawn(async move {
+                    let payload = json!({
+                        "type": "file_changed",
+                        "files": relevant,
+                    })
+                    .to_string();
+                    let _ = st.tx.send(payload);
+                    trigger_compile(st).await;
+                });
+            }
+        }
+    })?;
+    watcher.watch(&root, RecursiveMode::Recursive)?;
+
+    // Perform an initial background compile if a LaTeX engine is ready
+    if compiler::doctor().ready {
+        let init_state = state.clone();
+        tokio::spawn(async move {
+            trigger_compile(init_state).await;
+        });
+    }
+
+    let app = Router::new()
+        .route("/", get(serve_index))
+        .route("/api/info", get(api_info))
+        .route("/api/files", get(api_files))
+        .route("/api/file", get(api_read_file).put(api_save_file))
+        .route("/api/compile", post(api_compile))
+        .route("/api/status", get(api_status))
+        .route("/api/pdf", get(api_pdf))
+        .route("/api/reference-pdf", get(api_reference_pdf))
+        .route("/api/import-pdf", post(api_import_pdf))
+        .route("/api/import-manifest", get(api_import_manifest))
+        .route("/ws", get(ws_handler))
+        .with_state(state);
+
+    let addr: SocketAddr = format!("{host}:{port}").parse()?;
+    let url = format!("http://{addr}");
+    println!("open-latex server running at {url}");
+    println!("Project: {}", root.display());
+    println!("Watching for edits from you and local coding agents (Ctrl+C to stop).");
+
+    if open_browser {
+        open_in_browser(&url);
+    }
+
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await?;
+    drop(watcher);
+    Ok(())
+}
+
+async fn trigger_compile(state: AppState) -> compiler::CompileResult {
+    let _guard = state.compile_lock.lock().await;
+    let _ = state.tx.send(json!({ "type": "compile_started" }).to_string());
+
+    let root = state.root.clone();
+    let main_tex = state.main_tex.clone();
+    let engine = state.engine.clone();
+
+    let result = tokio::task::spawn_blocking(move || {
+        compiler::compile_project(&root, Some(&main_tex), &engine)
+    })
+    .await
+    .unwrap_or_else(|e| compiler::CompileResult {
+        ok: false,
+        engine: state.engine.clone(),
+        main_tex: state.main_tex.clone(),
+        pdf_path: None,
+        duration_ms: 0,
+        timestamp: chrono::Utc::now().to_rfc3339(),
+        diagnostics: vec![compiler::Diagnostic {
+            severity: "error".to_string(),
+            file: None,
+            line: None,
+            message: format!("Compile task panicked: {e}"),
+        }],
+        log_tail: e.to_string(),
+    });
+
+    {
+        let mut last = state.last_compile.lock().await;
+        *last = Some(result.clone());
+    }
+
+    let _ = state.tx.send(
+        json!({
+            "type": "compile_done",
+            "result": result,
+        })
+        .to_string(),
+    );
+
+    result
+}
+
+async fn serve_index() -> Html<&'static str> {
+    Html(INDEX_HTML)
+}
+
+async fn api_info(State(state): State<AppState>) -> Json<InfoResponse> {
+    let project_name = state
+        .root
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("open-latex")
+        .to_string();
+
+    Json(InfoResponse {
+        project_name,
+        root: state.root.display().to_string(),
+        main_tex: state.main_tex,
+        engine: state.engine,
+        doctor: compiler::doctor(),
+    })
+}
+
+async fn api_files(State(state): State<AppState>) -> Response {
+    match project::list_files(&state.root) {
+        Ok(files) => Json(files).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn api_read_file(State(state): State<AppState>, Query(q): Query<FileQuery>) -> Response {
+    match project::read_text_file(&state.root, &q.path) {
+        Ok(content) => Json(json!({ "path": q.path, "content": content })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn api_save_file(
+    State(state): State<AppState>,
+    Json(req): Json<SaveFileRequest>,
+) -> Response {
+    if let Err(e) = project::write_text_file(&state.root, &req.path, &req.content) {
+        return (StatusCode::BAD_REQUEST, e.to_string()).into_response();
+    }
+
+    if req.compile {
+        let res = trigger_compile(state).await;
+        return Json(json!({ "saved": true, "compile": res })).into_response();
+    }
+
+    Json(json!({ "saved": true })).into_response()
+}
+
+async fn api_compile(State(state): State<AppState>) -> Json<compiler::CompileResult> {
+    Json(trigger_compile(state).await)
+}
+
+async fn api_status(State(state): State<AppState>) -> Response {
+    let last = state.last_compile.lock().await;
+    match &*last {
+        Some(res) => Json(res).into_response(),
+        None => Json(json!({ "ok": false, "status": "idle" })).into_response(),
+    }
+}
+
+async fn api_pdf(State(state): State<AppState>) -> Response {
+    let pdf_path = project::output_pdf_path(&state.root, &state.main_tex);
+    match fs::read(&pdf_path) {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "application/pdf"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Compiled PDF not found yet.").into_response(),
+    }
+}
+
+async fn api_reference_pdf(State(state): State<AppState>) -> Response {
+    let ref_pdf = state.root.join(".open-latex").join("import").join("reference.pdf");
+    match fs::read(&ref_pdf) {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "application/pdf"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "No reference PDF imported.").into_response(),
+    }
+}
+
+async fn api_import_pdf(State(state): State<AppState>, mut multipart: Multipart) -> Response {
+    while let Ok(Some(field)) = multipart.next_field().await {
+        if field.name() == Some("file") {
+            let file_name = field
+                .file_name()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "uploaded.pdf".to_string());
+            let bytes = match field.bytes().await {
+                Ok(b) => b,
+                Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+            };
+
+            let temp_dir = state.root.join(".open-latex").join("tmp");
+            let _ = fs::create_dir_all(&temp_dir);
+            let temp_pdf = temp_dir.join(&file_name);
+            if let Err(e) = fs::write(&temp_pdf, &bytes) {
+                return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+            }
+
+            let res = clone_pdf::import_pdf_for_handoff(&state.root, &temp_pdf);
+            let _ = fs::remove_file(&temp_pdf);
+
+            return match res {
+                Ok(manifest) => {
+                    let _ = state.tx.send(
+                        json!({ "type": "pdf_imported", "manifest": manifest }).to_string(),
+                    );
+                    Json(manifest).into_response()
+                }
+                Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+            };
+        }
+    }
+
+    (StatusCode::BAD_REQUEST, "No multipart field named 'file' found.").into_response()
+}
+
+async fn api_import_manifest(State(state): State<AppState>) -> Response {
+    let manifest_path = state.root.join(".open-latex").join("import").join("manifest.json");
+    match fs::read_to_string(&manifest_path) {
+        Ok(content) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            content,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "No import manifest yet.").into_response(),
+    }
+}
+
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
+    ws.on_upgrade(move |socket| handle_ws(socket, state))
+}
+
+async fn handle_ws(socket: WebSocket, state: AppState) {
+    let (mut sender, mut receiver) = socket.split();
+    let mut rx = state.tx.subscribe();
+
+    let send_task = tokio::spawn(async move {
+        while let Ok(msg) = rx.recv().await {
+            if sender.send(Message::Text(msg.into())).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    while let Some(Ok(_)) = receiver.next().await {}
+    send_task.abort();
+}
+
+fn open_in_browser(url: &str) {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd").args(["/C", "start", url]).spawn();
+}

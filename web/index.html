@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>open-latex — Local LaTeX Editor</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #161a23;
+      --surface-2: #1e2330;
+      --border: #2a3142;
+      --text: #e6e9f2;
+      --muted: #8b95ad;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 46px 1fr 170px;
+      height: 100vh;
+    }
+
+    .app.diag-collapsed {
+      grid-template-rows: 46px 1fr 32px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .logo {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: white;
+    }
+    .project-name {
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    .dot.busy { background: var(--warn); }
+
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 11px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: #283044;
+      border-color: #3d4862;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 500;
+    }
+    button.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    button.active {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.18);
+    }
+
+    /* Main Split Workspace */
+    main {
+      display: grid;
+      grid-template-columns: 200px 1fr 1fr;
+      min-height: 0;
+    }
+
+    aside.files {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .pane-title {
+      height: 32px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .file-list {
+      overflow-y: auto;
+      padding: 6px;
+      flex: 1;
+    }
+    .file-item {
+      padding: 6px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .file-item:hover { background: var(--surface-2); color: var(--text); }
+    .file-item.active { background: rgba(99, 102, 241, 0.2); color: #fff; }
+
+    /* Editor Pane */
+    .editor-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+      position: relative;
+    }
+    .editor-wrap {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      background: var(--bg);
+    }
+    .gutter {
+      width: 48px;
+      padding: 12px 8px 12px 0;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      color: #525d78;
+      background: #12151d;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+      user-select: none;
+      white-space: pre;
+    }
+    textarea#editor {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 12px 14px;
+      border: 0;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+    }
+
+    .toast {
+      position: absolute;
+      bottom: 12px;
+      right: 14px;
+      background: rgba(30, 35, 48, 0.96);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+
+    /* Preview Pane */
+    .preview-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: #0b0d12;
+    }
+    .preview-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 400;
+    }
+    .preview-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+    .pdf-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #1c202a;
+    }
+    .compare-side .pdf-frame {
+      width: 50%;
+      border-right: 1px solid var(--border);
+    }
+    .compare-overlay .pdf-ref {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      text-align: center;
+      padding: 24px;
+    }
+    .hidden { display: none !important; }
+
+    /* Diagnostics Drawer */
+    footer.diagnostics {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .diag-list {
+      overflow-y: auto;
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      flex: 1;
+    }
+    .diag-item {
+      padding: 4px 6px;
+      border-radius: 4px;
+      display: flex;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .diag-item:hover { background: var(--surface-2); }
+    .diag-sev-error { color: var(--err); font-weight: 600; }
+    .diag-sev-warning { color: var(--warn); font-weight: 600; }
+    .diag-log {
+      color: var(--muted);
+      white-space: pre-wrap;
+      margin: 4px 0 0;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="brand">
+        <div class="logo">TeX</div>
+        <span>open-latex</span>
+        <span class="project-name" id="projectName">loading...</span>
+      </div>
+      <div class="toolbar">
+        <span class="pill" title="Live connection to local server & agent file watcher">
+          <span class="dot" id="wsDot"></span>
+          <span id="wsText">connecting</span>
+        </span>
+        <span class="pill">
+          <span class="dot" id="compileDot"></span>
+          <span id="compileText">idle</span>
+        </span>
+        <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
+        <button id="importPdfBtn" title="Upload a reference PDF to stage for PDF-to-LaTeX cloning">Import PDF</button>
+        <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
+        <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">Compile</button>
+      </div>
+    </header>
+
+    <main>
+      <aside class="files">
+        <div class="pane-title">
+          <span>Files</span>
+          <span id="engineBadge" style="font-family: var(--font-mono); font-weight: 400;">auto</span>
+        </div>
+        <div class="file-list" id="fileList"></div>
+      </aside>
+
+      <section class="editor-pane">
+        <div class="pane-title">
+          <span id="activeFileLabel">main.tex</span>
+          <span style="text-transform:none;font-weight:400;" id="dirtyLabel">saved</span>
+        </div>
+        <div class="editor-wrap">
+          <div class="gutter" id="gutter">1</div>
+          <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        </div>
+        <div class="toast" id="toast"></div>
+      </section>
+
+      <section class="preview-pane">
+        <div class="pane-title">
+          <span>PDF Preview</span>
+          <div class="preview-controls">
+            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:4px;">
+              Ref opacity
+              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:70px;" />
+            </label>
+            <button id="modeBtn" class="hidden" style="padding:2px 7px;font-size:11px;">Side-by-side</button>
+          </div>
+        </div>
+        <div class="preview-body" id="previewBody">
+          <iframe class="pdf-frame" id="pdfFrame" title="Compiled PDF preview"></iframe>
+          <iframe class="pdf-frame pdf-ref hidden" id="refFrame" title="Reference PDF preview"></iframe>
+          <div class="empty-state hidden" id="emptyPdf">
+            <div>
+              <p><strong>No compiled PDF yet</strong></p>
+              <p style="font-size:12px;">Press <code>Ctrl+S</code> or click <strong>Compile</strong>.<br/>If no engine is installed, run <code>open-latex setup</code> in your terminal.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="diagnostics">
+      <div class="pane-title" style="cursor:pointer;" id="diagToggle">
+        <span id="diagTitle">Diagnostics (0)</span>
+        <span style="text-transform:none;font-weight:400;">Click to toggle</span>
+      </div>
+      <div class="diag-list" id="diagList">
+        <div style="color:var(--muted);padding:4px 0;">Ready.</div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const state = {
+      activeFile: "main.tex",
+      files: [],
+      dirty: false,
+      lastSavedContent: "",
+      hasRefPdf: false,
+      compareMode: "off", // off | side | overlay
+      autoTimer: null,
+    };
+
+    const el = (id) => document.getElementById(id);
+    const editor = el("editor");
+    const gutter = el("gutter");
+
+    function showToast(msg) {
+      const t = el("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function updateGutter() {
+      const lines = editor.value.split("\n").length;
+      let out = "";
+      for (let i = 1; i <= lines; i++) out += i + "\n";
+      gutter.textContent = out;
+    }
+
+    function setDirty(flag) {
+      state.dirty = flag;
+      el("dirtyLabel").textContent = flag ? "unsaved" : "saved";
+      el("dirtyLabel").style.color = flag ? "var(--warn)" : "var(--muted)";
+    }
+
+    function setCompileStatus(status, label) {
+      const dot = el("compileDot");
+      dot.className = "dot " + (status || "");
+      el("compileText").textContent = label;
+    }
+
+    function refreshPdf() {
+      const frame = el("pdfFrame");
+      frame.src = "/api/pdf?t=" + Date.now();
+      el("emptyPdf").classList.add("hidden");
+    }
+
+    function renderDiagnostics(result) {
+      const list = el("diagList");
+      const diags = (result && result.diagnostics) || [];
+      el("diagTitle").textContent = `Diagnostics (${diags.length})`;
+      list.innerHTML = "";
+
+      if (diags.length === 0) {
+        const msg = document.createElement("div");
+        msg.style.color = result && result.ok ? "var(--ok)" : "var(--muted)";
+        msg.style.padding = "4px 0";
+        msg.textContent = result && result.ok
+          ? `Compiled cleanly in ${result.duration_ms} ms (${result.engine}).`
+          : "No structured diagnostics.";
+        list.appendChild(msg);
+      } else {
+        for (const d of diags) {
+          const row = document.createElement("div");
+          row.className = "diag-item";
+          const loc = d.file ? `${d.file}${d.line ? ":" + d.line : ""}` : (d.line ? `line ${d.line}` : "compiler");
+          row.innerHTML = `<span class="diag-sev-${d.severity}">${d.severity.toUpperCase()}</span><span style="color:var(--muted)">${loc}</span><span>${d.message.replace(/</g, "&lt;")}</span>`;
+          row.onclick = () => {
+            if (d.line) jumpToLine(d.line);
+          };
+          list.appendChild(row);
+        }
+      }
+
+      if (result && !result.ok && result.log_tail) {
+        const pre = document.createElement("pre");
+        pre.className = "diag-log";
+        pre.textContent = result.log_tail;
+        list.appendChild(pre);
+      }
+    }
+
+    function jumpToLine(lineNum) {
+      const lines = editor.value.split("\n");
+      let pos = 0;
+      for (let i = 0; i < Math.min(lineNum - 1, lines.length); i++) {
+        pos += lines[i].length + 1;
+      }
+      editor.focus();
+      editor.setSelectionRange(pos, pos);
+      const lineHeight = 20;
+      editor.scrollTop = Math.max(0, (lineNum - 4) * lineHeight);
+    }
+
+    async function loadInfo() {
+      const res = await fetch("/api/info");
+      const info = await res.json();
+      el("projectName").textContent = info.project_name;
+      el("engineBadge").textContent = info.doctor.tectonic_path ? "tectonic" : (info.doctor.ready ? info.engine : "no engine");
+      if (info.main_tex) state.activeFile = info.main_tex;
+      if (!info.doctor.ready) {
+        el("emptyPdf").classList.remove("hidden");
+        setCompileStatus("err", "no engine");
+      }
+    }
+
+    async function loadFiles() {
+      const res = await fetch("/api/files");
+      state.files = await res.json();
+      const box = el("fileList");
+      box.innerHTML = "";
+      for (const f of state.files) {
+        const div = document.createElement("div");
+        div.className = "file-item" + (f.path === state.activeFile ? " active" : "");
+        div.textContent = f.path;
+        if (!f.is_binary) {
+          div.onclick = () => openFile(f.path);
+        }
+        box.appendChild(div);
+      }
+    }
+
+    async function openFile(path, force = false) {
+      if (!force && state.dirty && !confirm(`Discard unsaved changes in ${state.activeFile}?`)) return;
+      const res = await fetch("/api/file?path=" + encodeURIComponent(path));
+      if (!res.ok) return;
+      const data = await res.json();
+      state.activeFile = data.path;
+      state.lastSavedContent = data.content;
+      editor.value = data.content;
+      el("activeFileLabel").textContent = data.path;
+      setDirty(false);
+      updateGutter();
+      loadFiles();
+    }
+
+    async function saveAndCompile() {
+      setCompileStatus("busy", "compiling...");
+      const res = await fetch("/api/file", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          path: state.activeFile,
+          content: editor.value,
+          compile: true,
+        }),
+      });
+      if (!res.ok) {
+        setCompileStatus("err", "save error");
+        return;
+      }
+      state.lastSavedContent = editor.value;
+      setDirty(false);
+      const data = await res.json();
+      if (data.compile) handleCompileResult(data.compile);
+    }
+
+    function handleCompileResult(result) {
+      if (result.ok) {
+        setCompileStatus("ok", `${result.duration_ms} ms`);
+        refreshPdf();
+      } else {
+        setCompileStatus("err", "error");
+      }
+      renderDiagnostics(result);
+    }
+
+    function updateCompareUI() {
+      const body = el("previewBody");
+      const ref = el("refFrame");
+      const slider = el("overlayControl");
+      const modeBtn = el("modeBtn");
+
+      if (!state.hasRefPdf || state.compareMode === "off") {
+        body.className = "preview-body";
+        ref.classList.add("hidden");
+        slider.classList.add("hidden");
+        modeBtn.classList.add("hidden");
+        el("compareBtn").classList.remove("active");
+        return;
+      }
+
+      el("compareBtn").classList.add("active");
+      modeBtn.classList.remove("hidden");
+      ref.classList.remove("hidden");
+      if (!ref.src) ref.src = "/api/reference-pdf?t=" + Date.now();
+
+      if (state.compareMode === "side") {
+        body.className = "preview-body compare-side";
+        ref.style.opacity = "1";
+        slider.classList.add("hidden");
+        modeBtn.textContent = "Overlay";
+      } else {
+        body.className = "preview-body compare-overlay";
+        ref.style.opacity = el("opacitySlider").value;
+        slider.classList.remove("hidden");
+        modeBtn.textContent = "Side-by-side";
+      }
+    }
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onopen = () => {
+        el("wsDot").className = "dot ok";
+        el("wsText").textContent = "live watch";
+      };
+      ws.onclose = () => {
+        el("wsDot").className = "dot err";
+        el("wsText").textContent = "reconnecting";
+        setTimeout(connectWs, 1500);
+      };
+      ws.onmessage = async (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "compile_started") {
+          setCompileStatus("busy", "compiling...");
+        } else if (msg.type === "compile_done") {
+          handleCompileResult(msg.result);
+        } else if (msg.type === "file_changed") {
+          loadFiles();
+          if (msg.files.includes(state.activeFile) && !state.dirty) {
+            await openFile(state.activeFile, true);
+            showToast(`Agent updated ${state.activeFile}`);
+          }
+        } else if (msg.type === "pdf_imported") {
+          state.hasRefPdf = true;
+          el("compareBtn").classList.remove("hidden");
+          el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
+          showToast("Reference PDF staged in .open-latex/import/");
+        }
+      };
+    }
+
+    // Events
+    editor.addEventListener("input", () => {
+      updateGutter();
+      setDirty(editor.value !== state.lastSavedContent);
+      clearTimeout(state.autoTimer);
+      state.autoTimer = setTimeout(() => {
+        if (state.dirty) saveAndCompile();
+      }, 900);
+    });
+    editor.addEventListener("scroll", () => {
+      gutter.scrollTop = editor.scrollTop;
+    });
+    editor.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) {
+        e.preventDefault();
+        clearTimeout(state.autoTimer);
+        saveAndCompile();
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        editor.value = editor.value.substring(0, start) + "  " + editor.value.substring(end);
+        editor.selectionStart = editor.selectionEnd = start + 2;
+        updateGutter();
+        setDirty(true);
+      }
+    });
+
+    el("compileBtn").onclick = saveAndCompile;
+    el("diagToggle").onclick = () => el("app").classList.toggle("diag-collapsed");
+
+    el("importPdfBtn").onclick = () => el("pdfUploadInput").click();
+    el("pdfUploadInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      showToast("Importing reference PDF...");
+      const res = await fetch("/api/import-pdf", { method: "POST", body: fd });
+      if (res.ok) {
+        state.hasRefPdf = true;
+        state.compareMode = "side";
+        el("compareBtn").classList.remove("hidden");
+        el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
+        updateCompareUI();
+        showToast("Staged! Check .open-latex/import/CLONE_PROMPT.md");
+      } else {
+        showToast("PDF import failed");
+      }
+      e.target.value = "";
+    };
+
+    el("compareBtn").onclick = () => {
+      state.compareMode = state.compareMode === "off" ? "side" : "off";
+      updateCompareUI();
+    };
+    el("modeBtn").onclick = () => {
+      state.compareMode = state.compareMode === "side" ? "overlay" : "side";
+      updateCompareUI();
+    };
+    el("opacitySlider").oninput = () => {
+      el("refFrame").style.opacity = el("opacitySlider").value;
+    };
+
+    // Boot
+    (async () => {
+      await loadInfo();
+      await loadFiles();
+      await openFile(state.activeFile, true);
+      const statusRes = await fetch("/api/status");
+      const status = await statusRes.json();
+      if (status && status.timestamp) handleCompileResult(status);
+      const impRes = await fetch("/api/import-manifest");
+      if (impRes.ok) {
+        state.hasRefPdf = true;
+        el("compareBtn").classList.remove("hidden");
+      }
+      connectWs();
+    })();
+  </script>
+</body>
+</html>

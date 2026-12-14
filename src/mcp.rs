@@ -1,0 +1,234 @@
+use anyhow::Result;
+use serde_json::{json, Value};
+use std::io::{self, BufRead, Write};
+use std::path::Path;
+
+use crate::{clone_pdf, compiler, project};
+
+pub fn run_stdio_mcp(project_root: &Path, engine: &str) -> Result<()> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut out = io::BufWriter::new(stdout.lock());
+
+    let mut last_diagnostics: Vec<compiler::Diagnostic> = Vec::new();
+
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let req: Value = match serde_json::from_str(trimmed) {
+            Ok(v) => v,
+            Err(e) => {
+                let err = json!({
+                    "jsonrpc": "2.0",
+                    "id": null,
+                    "error": { "code": -32700, "message": format!("Parse error: {e}") }
+                });
+                writeln!(out, "{err}")?;
+                out.flush()?;
+                continue;
+            }
+        };
+
+        let id = req.get("id").cloned();
+        let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
+        let params = req.get("params").cloned().unwrap_or(json!({}));
+
+        // Notifications have no id and expect no response.
+        if id.is_none() {
+            continue;
+        }
+        let id = id.unwrap();
+
+        let response = match method {
+            "initialize" => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {
+                        "tools": {}
+                    },
+                    "serverInfo": {
+                        "name": "open-latex",
+                        "version": env!("CARGO_PKG_VERSION")
+                    }
+                }
+            }),
+            "ping" => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {}
+            }),
+            "tools/list" => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "tools": tool_definitions()
+                }
+            }),
+            "tools/call" => {
+                let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or(json!({}));
+                let result = handle_tool_call(project_root, engine, name, &args, &mut last_diagnostics);
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": result
+                })
+            }
+            _ => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32601,
+                    "message": format!("Method not found: {method}")
+                }
+            }),
+        };
+
+        writeln!(out, "{response}")?;
+        out.flush()?;
+    }
+
+    Ok(())
+}
+
+fn tool_definitions() -> Value {
+    json!([
+        {
+            "name": "list_files",
+            "description": "List all project files in the open-latex workspace.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "read_file",
+            "description": "Read a text file (.tex, .bib, .md, etc.) from the open-latex project.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Relative path inside the project (e.g. main.tex)" }
+                },
+                "required": ["path"]
+            }
+        },
+        {
+            "name": "write_file",
+            "description": "Write or overwrite a text file in the open-latex project. The browser editor hot-reloads automatically.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Relative path inside the project (e.g. main.tex)" },
+                    "content": { "type": "string", "description": "Full text content to write" }
+                },
+                "required": ["path", "content"]
+            }
+        },
+        {
+            "name": "compile_project",
+            "description": "Compile the LaTeX project into a PDF and return structured status, duration, and diagnostics.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "main_tex": { "type": "string", "description": "Optional entry .tex file (defaults to main.tex)" }
+                }
+            }
+        },
+        {
+            "name": "get_diagnostics",
+            "description": "Return diagnostics (errors/warnings) from the most recent compilation.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "import_pdf",
+            "description": "Stage a reference PDF into .open-latex/import/ for PDF-to-LaTeX visual cloning handoff.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "pdf_path": { "type": "string", "description": "Path to the source PDF file to clone" }
+                },
+                "required": ["pdf_path"]
+            }
+        }
+    ])
+}
+
+fn handle_tool_call(
+    project_root: &Path,
+    engine: &str,
+    name: &str,
+    args: &Value,
+    last_diagnostics: &mut Vec<compiler::Diagnostic>,
+) -> Value {
+    let text_ok = |payload: String| {
+        json!({
+            "content": [{ "type": "text", "text": payload }],
+            "isError": false
+        })
+    };
+    let text_err = |msg: String| {
+        json!({
+            "content": [{ "type": "text", "text": msg }],
+            "isError": true
+        })
+    };
+
+    match name {
+        "list_files" => match project::list_files(project_root) {
+            Ok(files) => text_ok(serde_json::to_string_pretty(&files).unwrap_or_default()),
+            Err(e) => text_err(e.to_string()),
+        },
+        "read_file" => {
+            let Some(path) = args.get("path").and_then(|v| v.as_str()) else {
+                return text_err("Missing required argument: path".to_string());
+            };
+            match project::read_text_file(project_root, path) {
+                Ok(content) => text_ok(content),
+                Err(e) => text_err(e.to_string()),
+            }
+        }
+        "write_file" => {
+            let Some(path) = args.get("path").and_then(|v| v.as_str()) else {
+                return text_err("Missing required argument: path".to_string());
+            };
+            let Some(content) = args.get("content").and_then(|v| v.as_str()) else {
+                return text_err("Missing required argument: content".to_string());
+            };
+            match project::write_text_file(project_root, path, content) {
+                Ok(()) => text_ok(format!("Wrote {path} ({} bytes)", content.len())),
+                Err(e) => text_err(e.to_string()),
+            }
+        }
+        "compile_project" => {
+            let main = args.get("main_tex").and_then(|v| v.as_str());
+            let result = compiler::compile_project(project_root, main, engine);
+            *last_diagnostics = result.diagnostics.clone();
+            text_ok(serde_json::to_string_pretty(&result).unwrap_or_default())
+        }
+        "get_diagnostics" => {
+            text_ok(serde_json::to_string_pretty(last_diagnostics).unwrap_or_default())
+        }
+        "import_pdf" => {
+            let Some(pdf_path) = args.get("pdf_path").and_then(|v| v.as_str()) else {
+                return text_err("Missing required argument: pdf_path".to_string());
+            };
+            match clone_pdf::import_pdf_for_handoff(project_root, Path::new(pdf_path)) {
+                Ok(manifest) => text_ok(serde_json::to_string_pretty(&manifest).unwrap_or_default()),
+                Err(e) => text_err(e.to_string()),
+            }
+        }
+        _ => text_err(format!("Unknown tool: {name}")),
+    }
+}
