@@ -154,6 +154,7 @@ pub async fn run_server(
         .route("/api/import-pdf", post(api_import_pdf).delete(api_remove_import_pdf))
         .route("/api/import-manifest", get(api_import_manifest))
         .route("/api/diff", get(api_diff))
+        .route("/api/diff-image", get(api_diff_image))
         .route("/api/clone-ai", post(api_clone_ai))
         .route("/api/snapshots", get(api_snapshots))
         .route("/api/snapshots/restore", post(api_restore_snapshot))
@@ -635,15 +636,31 @@ struct CloneAiRequest {
 async fn api_diff(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
     let ref_pdf = state.root.join(".open-latex").join("import").join("reference.pdf");
     let cand_pdf = project::output_pdf_path(&state.root, &state.main_tex);
-    let out_ppm = state.root.join(".open-latex").join(format!("diff-page-{}.ppm", q.page));
+    let out_bmp = state.root.join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
     let res = tokio::task::spawn_blocking(move || {
-        diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, q.page, Some(&out_ppm))
+        diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, q.page, Some(&out_bmp))
     })
     .await;
     match res {
         Ok(Ok(report)) => Json(report).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn api_diff_image(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
+    let bmp_path = state.root.join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
+    match fs::read(&bmp_path) {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "image/bmp"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Diff image not generated yet.").into_response(),
     }
 }
 

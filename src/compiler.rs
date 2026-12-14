@@ -86,11 +86,23 @@ pub fn doctor() -> DoctorReport {
     let pdftotext = find_binary("pdftotext").map(|p| p.display().to_string());
 
     let ready = tectonic.is_some() || pdflatex.is_some() || xelatex.is_some() || lualatex.is_some();
-    let hint = if ready {
-        "Ready to compile LaTeX documents.".to_string()
+    let mut hints: Vec<String> = Vec::new();
+    if !ready {
+        hints.push("No LaTeX engine found. Run `open-latex setup` to auto-install Tectonic (~20 MB).".to_string());
     } else {
-        "No LaTeX engine found. Run `open-latex setup` to auto-install Tectonic (~20 MB).".to_string()
-    };
+        hints.push("Ready to compile LaTeX documents.".to_string());
+    }
+    if pdftoppm.is_none() || pdftotext.is_none() {
+        let poppler_cmd = if cfg!(target_os = "windows") {
+            "winget install oschwartz10612.Poppler"
+        } else if cfg!(target_os = "macos") {
+            "brew install poppler"
+        } else {
+            "sudo apt install poppler-utils"
+        };
+        hints.push(format!("Optional for PDF visual diff & page PNG rendering: `{poppler_cmd}`"));
+    }
+    let hint = hints.join(" ");
 
     DoctorReport {
         tectonic_path: tectonic,

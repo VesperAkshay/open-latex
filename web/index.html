@@ -1018,6 +1018,29 @@
     </footer>
   </div>
 
+  <!-- Visual Diff Modal (multi-page red-highlighted pixel diff) -->
+  <dialog id="diffDialog" style="width:min(760px, 95vw);">
+    <h3>Visual PDF Diff</h3>
+    <p class="dialog-sub" id="diffSummaryText">
+      Compare any page of your compiled PDF against the staged reference PDF. Matching pixels appear faded; mismatches highlight in red.
+    </p>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="diffPrevPageBtn" type="button">‹ Prev</button>
+        <span id="diffPageLabel" class="status-box">Page 1</span>
+        <button id="diffNextPageBtn" type="button">Next ›</button>
+      </div>
+      <span id="diffModalBadge" class="status-box">–</span>
+    </div>
+    <div style="background:#ffffff;border:3px solid #000;border-radius:12px;overflow:auto;max-height:58vh;display:grid;place-items:center;padding:8px;">
+      <img id="diffImageEl" alt="Visual diff comparison" style="max-width:100%;height:auto;display:none;" />
+      <div id="diffErrorEl" style="color:#000;font-size:12.5px;padding:18px;text-align:center;"></div>
+    </div>
+    <div class="dialog-actions">
+      <button id="diffCloseBtn" type="button">Close</button>
+    </div>
+  </dialog>
+
   <!-- Templates Picker Modal -->
   <dialog id="templatesDialog">
     <h3>Templates</h3>
@@ -1929,20 +1952,42 @@
       e.target.value = "";
     };
 
-    el("diffBtn").onclick = async () => {
-      showToast("Computing diff");
-      const res = await fetch("/api/diff?page=1");
+    const diffDialog = el("diffDialog");
+    let diffPage = 1;
+    async function runVisualDiff(pageNum) {
+      diffPage = Math.max(1, pageNum);
+      el("diffPageLabel").textContent = `Page ${diffPage}`;
+      el("diffModalBadge").className = "status-box busy";
+      el("diffModalBadge").textContent = "computing";
+      el("diffImageEl").style.display = "none";
+      el("diffErrorEl").textContent = "Rendering page comparison…";
+      if (!diffDialog.open) diffDialog.showModal();
+
+      const res = await fetch(`/api/diff?page=${diffPage}`);
       const badge = el("diffScoreBadge");
       if (res.ok) {
         const report = await res.json();
-        badge.textContent = `${(report.similarity * 100).toFixed(1)}%`;
+        const pct = `${(report.similarity * 100).toFixed(1)}%`;
+        badge.textContent = pct;
         badge.classList.remove("hidden");
         badge.className = "status-box " + (report.similarity > 0.9 ? "ok" : "busy");
-        showToast(report.summary);
+        el("diffModalBadge").className = badge.className;
+        el("diffModalBadge").textContent = `${pct} match`;
+        el("diffSummaryText").textContent = report.summary;
+        el("diffErrorEl").textContent = "";
+        el("diffImageEl").src = `/api/diff-image?page=${diffPage}&t=${Date.now()}`;
+        el("diffImageEl").style.display = "block";
       } else {
-        showToast((await res.text()).slice(0, 80));
+        const err = await res.text();
+        el("diffModalBadge").className = "status-box err";
+        el("diffModalBadge").textContent = "unavailable";
+        el("diffErrorEl").textContent = err;
       }
-    };
+    }
+    el("diffBtn").onclick = () => runVisualDiff(pdfState.currentPage || 1);
+    el("diffPrevPageBtn").onclick = () => runVisualDiff(diffPage - 1);
+    el("diffNextPageBtn").onclick = () => runVisualDiff(diffPage + 1);
+    el("diffCloseBtn").onclick = () => diffDialog.close();
 
     const agentsDialog = el("agentsDialog");
     async function refreshAgentsDialog() {

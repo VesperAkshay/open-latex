@@ -109,6 +109,49 @@ fn write_ppm_p6(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<()> 
     Ok(())
 }
 
+fn write_bmp_24(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let row_stride = ((width * 3 + 3) / 4) * 4;
+    let img_size = row_stride * height;
+    let file_size = 54 + img_size;
+    let mut out = Vec::with_capacity(file_size as usize);
+    // BMP file header (14 bytes)
+    out.extend_from_slice(b"BM");
+    out.extend_from_slice(&file_size.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&54u32.to_le_bytes());
+    // DIB BITMAPINFOHEADER (40 bytes)
+    out.extend_from_slice(&40u32.to_le_bytes());
+    out.extend_from_slice(&width.to_le_bytes());
+    out.extend_from_slice(&height.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // planes
+    out.extend_from_slice(&24u16.to_le_bytes()); // 24-bit BGR
+    out.extend_from_slice(&0u32.to_le_bytes()); // uncompressed
+    out.extend_from_slice(&img_size.to_le_bytes());
+    out.extend_from_slice(&2835u32.to_le_bytes());
+    out.extend_from_slice(&2835u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+
+    let pad = (row_stride - width * 3) as usize;
+    // BMP rows are stored bottom-to-top in BGR order
+    for y in (0..height).rev() {
+        for x in 0..width {
+            let i = ((y * width + x) as usize) * 3;
+            out.push(rgb[i + 2]);
+            out.push(rgb[i + 1]);
+            out.push(rgb[i]);
+        }
+        for _ in 0..pad {
+            out.push(0);
+        }
+    }
+    fs::write(path, out)?;
+    Ok(())
+}
+
 pub fn diff_pdfs(
     ref_pdf: &Path,
     cand_pdf: &Path,
@@ -178,7 +221,11 @@ pub fn diff_pdfs(
     };
 
     let diff_image = if let Some(out_path) = out_diff_ppm {
-        write_ppm_p6(out_path, w, h, &diff_img)?;
+        if out_path.extension().and_then(|e| e.to_str()) == Some("bmp") {
+            write_bmp_24(out_path, w, h, &diff_img)?;
+        } else {
+            write_ppm_p6(out_path, w, h, &diff_img)?;
+        }
         Some(out_path.display().to_string())
     } else {
         None
