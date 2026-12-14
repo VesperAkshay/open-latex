@@ -5,49 +5,49 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <title>OPEN·LATEX — Brutalist Typesetting Studio</title>
-  <!-- Modern Neo-Brutalist typography: Syne (brand), Space Grotesk (UI), Space Mono (badges), JetBrains Mono (code) -->
+  <!-- Poster Risograph typography: Archivo Black / Bowlby One (chunky display), Space Grotesk (UI), Space Mono (stickers), JetBrains Mono (code) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bowlby+One&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" />
   <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <!-- xterm.js for embedded interactive coding-agent terminal -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
   <style>
-    /* Modern Neo-Brutalist Palette — Cream Newsprint + Pitch Ink + Flat Dopamine Accents.
-       Zero blur shadows, zero neon gradients, asymmetric shapes & tilted stamps. */
+    /* Risograph Poster Palette — Royal Cobalt Blue + Hot Pink + Poster Green + Die-Cut White Stickers */
     :root,
     html[data-theme="light"] {
       color-scheme: light;
-      --bg: #fffdf5;
-      --surface: #fffdf5;
+      --bg: #1442b8;
+      --surface: #1138a0;
       --sheet: #ffffff;
-      --well: #f2ede0;
-      --dot-color: #d6ceb8;
-      --ink: #0d0d0d;
-      --ink-2: #3d3b36;
-      --ink-3: #6c675c;
+      --well: #1442b8;
+      --dot-color: rgba(255, 255, 255, 0.16);
+      --ink: #0f172a;
+      --ink-on-blue: #ffffff;
+      --ink-2: #334155;
+      --ink-3: #64748b;
       --border: #0d0d0d;
-      --rule-soft: #d9d2c0;
-      --yellow: #ffe14d;
-      --lime: #b8f25a;
-      --coral: #ff5733;
-      --sky: #7cc4fa;
-      --lilac: #d8b4fe;
+      --rule-soft: #e2e8f0;
+      --yellow: #22c55e;   /* Poster Green primary action */
+      --lime: #22c55e;     /* Poster Green */
+      --coral: #ff4d8d;    /* Hot Poster Pink */
+      --sky: #ffffff;      /* Die-cut White */
+      --lilac: #ff7eb0;
       --shadow-xs: 2px 2px 0 #0d0d0d;
       --shadow-sm: 3px 3px 0 #0d0d0d;
       --shadow-md: 5px 5px 0 #0d0d0d;
-      --shadow-lg: 7px 7px 0 #0d0d0d;
-      --ok: #126138;
-      --warn: #8a5600;
-      --err: #c92a2a;
-      --tok-cmd: #1d4ed8;
-      --tok-env: #c2410c;
-      --tok-math: #15803d;
+      --shadow-lg: 8px 8px 0 #0d0d0d;
+      --ok: #15803d;
+      --warn: #b45309;
+      --err: #e11d48;
+      --tok-cmd: #1442b8;
+      --tok-env: #e11d74;
+      --tok-math: #16a34a;
       --tok-brace: #0f766e;
-      --tok-comment: #78716c;
-      --font-display: "Syne", "Space Grotesk", system-ui, sans-serif;
+      --tok-comment: #64748b;
+      --font-display: "Bowlby One", "Archivo Black", system-ui, sans-serif;
       --font-ui: "Space Grotesk", system-ui, sans-serif;
       --font-mono-ui: "Space Mono", ui-monospace, monospace;
       --font-code: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
@@ -55,33 +55,34 @@
 
     html[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #151513;
-      --surface: #1b1b18;
-      --sheet: #11110f;
-      --well: #0c0c0a;
-      --dot-color: #2c2b25;
-      --ink: #f6f3e8;
-      --ink-2: #c9c3b3;
-      --ink-3: #8c877a;
-      --border: #f6f3e8;
-      --rule-soft: #36342e;
-      --yellow: #ffe14d;
-      --lime: #b8f25a;
-      --coral: #ff6b4a;
-      --sky: #7cc4fa;
-      --lilac: #d8b4fe;
-      --shadow-xs: 2px 2px 0 #f6f3e8;
-      --shadow-sm: 3px 3px 0 #f6f3e8;
-      --shadow-md: 5px 5px 0 #f6f3e8;
-      --shadow-lg: 7px 7px 0 #f6f3e8;
-      --ok: #b8f25a;
-      --warn: #ffe14d;
-      --err: #ff6b4a;
-      --tok-cmd: #7cc4fa;
-      --tok-env: #fdba74;
-      --tok-math: #b8f25a;
+      --bg: #0b1e56;
+      --surface: #091742;
+      --sheet: #101522;
+      --well: #0b1e56;
+      --dot-color: rgba(255, 255, 255, 0.1);
+      --ink: #f8fafc;
+      --ink-on-blue: #ffffff;
+      --ink-2: #cbd5e1;
+      --ink-3: #94a3b8;
+      --border: #ffffff;
+      --rule-soft: #1e293b;
+      --yellow: #22c55e;
+      --lime: #22c55e;
+      --coral: #ff4d8d;
+      --sky: #1e293b;
+      --lilac: #ff7eb0;
+      --shadow-xs: 2px 2px 0 #000000;
+      --shadow-sm: 3px 3px 0 #000000;
+      --shadow-md: 5px 5px 0 #000000;
+      --shadow-lg: 8px 8px 0 #000000;
+      --ok: #4ade80;
+      --warn: #facc15;
+      --err: #ff4d8d;
+      --tok-cmd: #60a5fa;
+      --tok-env: #ff7eb0;
+      --tok-math: #4ade80;
       --tok-brace: #5eead4;
-      --tok-comment: #8c877a;
+      --tok-comment: #94a3b8;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -123,8 +124,8 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 14px;
-      background: var(--surface);
-      border-bottom: 3px solid var(--border);
+      background: var(--bg);
+      border-bottom: 3px solid #0d0d0d;
       gap: 10px;
       min-width: 0;
       z-index: 5;
@@ -136,33 +137,35 @@
       min-width: 0;
     }
     .logo-stamp {
-      padding: 4px 9px;
-      background: var(--yellow);
-      color: #0d0d0d;
-      border: 2.5px solid var(--border);
-      border-radius: 10px 3px 10px 3px;
-      box-shadow: var(--shadow-xs);
+      padding: 2px 10px 1px;
+      background: transparent;
+      color: #ff4d8d;
+      border: 0;
+      box-shadow: none;
       font-family: var(--font-display);
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      transform: rotate(-2deg);
+      font-size: 22px;
+      font-weight: 400;
+      letter-spacing: -0.03em;
+      text-shadow: 3px 3px 0 #0d0d0d;
+      transform: rotate(-1.5deg);
       flex-shrink: 0;
       user-select: none;
+      line-height: 1;
     }
     .project-pill {
       padding: 3px 10px;
-      border: 2px solid var(--border);
+      border: 2.5px solid #ffffff;
       border-radius: 999px;
-      background: var(--sheet);
+      background: #0d0d0d;
       font-family: var(--font-mono-ui);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      color: var(--ink);
+      color: #ffffff;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       max-width: 170px;
+      transform: rotate(0.8deg);
     }
 
     .toolbar {
@@ -202,18 +205,18 @@
     .dot.err { background: #dc2626; }
     .dot.busy { background: #f59e0b; }
 
-    /* Tactile Neo-Brutalist Buttons */
+    /* Die-cut White Sticker Buttons on Royal Cobalt Poster Ground */
     button {
       font-family: var(--font-ui);
       font-size: 12px;
       font-weight: 700;
-      color: var(--ink);
-      background: var(--sheet);
-      border: 2px solid var(--border);
-      border-radius: 8px 3px 8px 3px;
+      color: #0d0d0d;
+      background: #ffffff;
+      border: 2.5px solid #0d0d0d;
+      border-radius: 10px 3px 10px 3px;
       padding: 5px 11px;
       cursor: pointer;
-      box-shadow: var(--shadow-xs);
+      box-shadow: 3px 3px 0 #0d0d0d;
       transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
       white-space: nowrap;
       display: inline-flex;
@@ -222,33 +225,38 @@
     }
     button:hover {
       transform: translate(-1px, -1px);
-      box-shadow: var(--shadow-sm);
+      box-shadow: 4px 4px 0 #0d0d0d;
     }
     button:active {
       transform: translate(2px, 2px);
-      box-shadow: 0 0 0 var(--border);
+      box-shadow: 0 0 0 #0d0d0d;
     }
     button.primary {
-      background: var(--yellow);
+      background: #22c55e;
       color: #0d0d0d;
+      border-color: #ffffff;
+      box-shadow: 3px 3px 0 #0d0d0d;
       border-radius: 999px;
       padding: 5px 14px;
     }
     button.accent-sky {
-      background: var(--sky);
-      color: #0d0d0d;
+      background: #ff4d8d;
+      color: #ffffff;
+      border-color: #ffffff;
     }
     button.accent-coral {
-      background: var(--coral);
-      color: #fff;
+      background: #ff4d8d;
+      color: #ffffff;
       border-radius: 999px;
     }
     button.accent-lime {
-      background: var(--lime);
-      color: #0d0d0d;
+      background: #ff4d8d;
+      color: #ffffff;
+      border-color: #0d0d0d;
+      transform: rotate(-1deg);
     }
     button.active {
-      background: var(--lilac);
+      background: #22c55e;
       color: #0d0d0d;
     }
     .kbd {
@@ -275,13 +283,29 @@
       border-right: 0;
     }
 
-    /* Files Rail */
+    /* Files Rail — Cobalt Poster Strip with Vertical Pink Wordmark */
     aside.files {
       background: var(--surface);
-      border-right: 3px solid var(--border);
+      border-right: 3px solid #0d0d0d;
       display: flex;
       flex-direction: column;
       min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    .vertical-poster-word {
+      pointer-events: none;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      font-family: var(--font-display);
+      font-size: 32px;
+      letter-spacing: -0.02em;
+      color: rgba(255, 77, 141, 0.24);
+      position: absolute;
+      right: -4px;
+      bottom: 8px;
+      user-select: none;
+      line-height: 1;
     }
     .pane-head {
       height: 36px;
@@ -294,16 +318,15 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: var(--ink);
-      background: var(--surface);
-      border-bottom: 2.5px solid var(--border);
+      color: #ffffff;
+      background: #0d0d0d;
+      border-bottom: 2.5px solid #0d0d0d;
       flex-shrink: 0;
     }
     .engine-tag {
-      padding: 1px 6px;
-      background: var(--lime);
+      padding: 1px 7px;
+      background: #22c55e;
       color: #0d0d0d;
-      border: 1.5px solid var(--border);
       border-radius: 999px;
       font-size: 9.5px;
     }
@@ -313,14 +336,16 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
+      position: relative;
+      z-index: 1;
     }
     .file-item {
       padding: 7px 10px;
-      border: 2px solid transparent;
+      border: 2px solid rgba(255, 255, 255, 0.35);
       border-radius: 10px 3px 10px 3px;
       cursor: pointer;
-      color: var(--ink-2);
+      color: #ffffff;
       font-family: var(--font-code);
       font-size: 12px;
       font-weight: 500;
@@ -331,19 +356,17 @@
       transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s;
     }
     .file-item:hover {
-      background: var(--well);
-      border-color: var(--border);
-      color: var(--ink);
+      background: rgba(255, 255, 255, 0.14);
+      border-color: #ffffff;
       transform: translate(-1px, -1px);
-      box-shadow: var(--shadow-xs);
     }
     .file-item.active {
-      background: var(--yellow);
+      background: #ffffff;
       color: #0d0d0d;
-      border-color: var(--border);
-      font-weight: 600;
-      box-shadow: var(--shadow-xs);
-      transform: rotate(-0.6deg);
+      border-color: #0d0d0d;
+      font-weight: 700;
+      box-shadow: 3px 3px 0 #ff4d8d;
+      transform: rotate(-1deg);
     }
     .agent-badge {
       font-size: 9px;
@@ -548,9 +571,9 @@
     }
     .pdf-page-sheet {
       background: #ffffff;
-      border: 2.5px solid #0d0d0d;
-      border-radius: 2px;
-      box-shadow: 7px 7px 0 #0d0d0d;
+      border: 5px solid #ffffff;
+      border-radius: 4px;
+      box-shadow: 0 0 0 2.5px #0d0d0d, 10px 10px 0 #0d0d0d;
       overflow: hidden;
       flex-shrink: 0;
       line-height: 0;
@@ -858,6 +881,7 @@
           <span class="engine-tag" id="engineBadge">auto</span>
         </div>
         <div class="file-list" id="fileList"></div>
+        <div class="vertical-poster-word" aria-hidden="true">OPEN-LATEX</div>
       </aside>
 
       <section class="editor-pane" aria-label="LaTeX editor">
@@ -1032,7 +1056,7 @@
       document.documentElement.dataset.theme = theme;
       localStorage.setItem("open-latex-theme", theme);
       const btn = document.getElementById("themeBtn");
-      if (btn) btn.textContent = theme === "light" ? "Dark" : "Cream";
+      if (btn) btn.textContent = theme === "light" ? "Dark" : "Poster";
     }
     applyTheme(savedTheme);
 
