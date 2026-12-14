@@ -847,6 +847,7 @@
           <button id="aiCloneBtn" class="hidden" title="Clone staged PDF using your Vision API key">AI Clone</button>
           <button id="diffBtn" class="hidden" title="Compute visual similarity score vs reference PDF">Diff</button>
           <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
+          <button id="removeRefBtn" class="hidden ghost" title="Remove staged reference PDF">✕ Ref</button>
         </div>
 
         <div class="toolbar-group">
@@ -1559,7 +1560,7 @@
     }
 
     function setRefPdfControlsVisible(visible) {
-      ["compareBtn", "aiCloneBtn", "diffBtn"].forEach((id) => el(id).classList.toggle("hidden", !visible));
+      ["compareBtn", "aiCloneBtn", "diffBtn", "removeRefBtn"].forEach((id) => el(id).classList.toggle("hidden", !visible));
     }
 
     function updateCompareUI() {
@@ -1633,6 +1634,16 @@
           setRefPdfControlsVisible(true);
           refreshRefPdf();
           showToast("Reference PDF staged for cloning");
+        } else if (msg.type === "pdf_removed") {
+          state.hasRefPdf = false;
+          state.compareMode = "off";
+          pdfState.refDoc = null;
+          pdfState.refUrl = null;
+          el("refPages").innerHTML = "";
+          el("refFrame").removeAttribute("src");
+          el("diffScoreBadge").classList.add("hidden");
+          setRefPdfControlsVisible(false);
+          updateCompareUI();
         }
       };
     }
@@ -1913,6 +1924,21 @@
     };
 
     el("compareBtn").onclick = () => { state.compareMode = state.compareMode === "off" ? "side" : "off"; updateCompareUI(); };
+    el("removeRefBtn").onclick = async () => {
+      const res = await fetch("/api/import-pdf", { method: "DELETE" });
+      if (res.ok) {
+        state.hasRefPdf = false;
+        state.compareMode = "off";
+        pdfState.refDoc = null;
+        pdfState.refUrl = null;
+        el("refPages").innerHTML = "";
+        el("refFrame").removeAttribute("src");
+        el("diffScoreBadge").classList.add("hidden");
+        setRefPdfControlsVisible(false);
+        updateCompareUI();
+        showToast("Removed reference PDF");
+      }
+    };
     el("modeBtn").onclick = () => { state.compareMode = state.compareMode === "side" ? "overlay" : "side"; updateCompareUI(); };
     el("opacitySlider").oninput = () => {
       el("refPages").style.opacity = el("opacitySlider").value;

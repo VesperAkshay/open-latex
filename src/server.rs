@@ -137,7 +137,7 @@ pub async fn run_server(
         .route("/api/status", get(api_status))
         .route("/api/pdf", get(api_pdf))
         .route("/api/reference-pdf", get(api_reference_pdf))
-        .route("/api/import-pdf", post(api_import_pdf))
+        .route("/api/import-pdf", post(api_import_pdf).delete(api_remove_import_pdf))
         .route("/api/import-manifest", get(api_import_manifest))
         .route("/api/diff", get(api_diff))
         .route("/api/clone-ai", post(api_clone_ai))
@@ -367,6 +367,17 @@ async fn api_import_pdf(State(state): State<AppState>, mut multipart: Multipart)
     }
 
     (StatusCode::BAD_REQUEST, "No multipart field named 'file' found.").into_response()
+}
+
+async fn api_remove_import_pdf(State(state): State<AppState>) -> Response {
+    let import_dir = state.root.join(".open-latex").join("import");
+    if import_dir.exists() {
+        if let Err(e) = fs::remove_dir_all(&import_dir) {
+            return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+        }
+    }
+    let _ = state.tx.send(json!({ "type": "pdf_removed" }).to_string());
+    Json(json!({ "removed": true })).into_response()
 }
 
 async fn api_import_manifest(State(state): State<AppState>) -> Response {
