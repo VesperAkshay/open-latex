@@ -114,3 +114,32 @@ fn prune_snapshots(dir: &Path, keep: usize) {
         let _ = fs::remove_file(dir.join(format!("{old}.bak")));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_create_list_and_restore() {
+        let dir = std::env::temp_dir().join("open-latex-unit-snaps");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("main.tex");
+        fs::write(&file, "version 1").unwrap();
+
+        let snap = create_snapshot(&dir, "main.tex", "unit-test")
+            .unwrap()
+            .expect("expected snapshot meta");
+        fs::write(&file, "version 2").unwrap();
+
+        let listed = list_snapshots(&dir).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, snap.id);
+
+        restore_snapshot(&dir, &snap.id).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "version 1");
+        assert!(restore_snapshot(&dir, "../evil").is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

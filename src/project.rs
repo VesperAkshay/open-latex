@@ -201,3 +201,38 @@ pub fn rename_file(root: &Path, from: &str, to: &str) -> Result<()> {
         .with_context(|| format!("Failed to rename {} to {}", src.display(), dst.display()))?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_safe_path_blocks_traversal_and_absolute() {
+        let root = Path::new("/tmp/open-latex-safe-test");
+        assert!(resolve_safe_path(root, "main.tex").is_ok());
+        assert!(resolve_safe_path(root, "sections/intro.tex").is_ok());
+        assert!(resolve_safe_path(root, "../etc/passwd").is_err());
+        assert!(resolve_safe_path(root, "sections/../../secret.tex").is_err());
+        assert!(resolve_safe_path(root, "/etc/passwd").is_err());
+    }
+
+    #[test]
+    fn init_and_list_hides_internal_files() {
+        let dir = std::env::temp_dir().join("open-latex-unit-project");
+        let _ = fs::remove_dir_all(&dir);
+        init_project(&dir, "math", "auto").unwrap();
+        write_text_file(&dir, ".mcp.json", "{}").unwrap();
+        write_text_file(&dir, "sections/part1.tex", "\\section{One}").unwrap();
+
+        let files = list_files(&dir).unwrap();
+        let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+        assert!(paths.contains(&"main.tex"));
+        assert!(paths.contains(&"references.bib"));
+        assert!(paths.contains(&"sections/part1.tex"));
+        assert!(!paths.contains(&".mcp.json"));
+        assert!(!paths.contains(&"AGENTS.md"));
+        assert!(!paths.contains(&".gitignore"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

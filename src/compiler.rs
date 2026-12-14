@@ -462,3 +462,26 @@ pub fn warmup_common_packages() -> CompileResult {
     let _ = fs::remove_dir_all(&tmp);
     res
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_tectonic_and_tex_diagnostics() {
+        let sample = "\
+warning: main.tex:4: Overfull \\hbox in paragraph
+error: main.tex:12: Undefined control sequence
+! Missing $ inserted.
+";
+        let diags = parse_diagnostics(sample);
+        assert_eq!(diags.len(), 3);
+        assert_eq!(diags[0].severity, "warning");
+        assert_eq!(diags[0].file.as_deref(), Some("main.tex"));
+        assert_eq!(diags[0].line, Some(4));
+        assert_eq!(diags[1].severity, "error");
+        assert_eq!(diags[1].line, Some(12));
+        assert_eq!(diags[2].severity, "error");
+        assert_eq!(diags[2].message, "Missing $ inserted.");
+    }
+}
