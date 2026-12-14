@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <title>open-latex</title>
-  <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <!-- xterm.js for embedded interactive coding-agent terminal -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
+  <!-- Locally vendored KaTeX + xterm.js (100% offline, embedded in binary) -->
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
+  <script defer src="/vendor/katex/katex.min.js"></script>
+  <link rel="stylesheet" href="/vendor/xterm/xterm.css" />
+  <script defer src="/vendor/xterm/xterm.js"></script>
+  <script defer src="/vendor/xterm/addon-fit.js"></script>
   <style>
     /* Locally embedded fonts (zero network dependency, bundled inside binary) */
     @font-face {
@@ -1342,8 +1343,8 @@
       if (pdfState.lib) return pdfState.lib;
       if (pdfState.failedCdn) return null;
       try {
-        const mod = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
-        mod.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+        const mod = await import("/vendor/pdfjs/pdf.min.mjs");
+        mod.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
         pdfState.lib = mod;
         return mod;
       } catch (_) {
@@ -1860,22 +1861,24 @@
     el("tabSnaps").onclick = () => switchBottomTab("snaps");
     el("tabTerm").onclick = () => switchBottomTab("term");
 
-    // Embedded Terminal (xterm.js + FitAddon)
+    // Embedded Terminal (locally vendored xterm.js + FitAddon, 100% offline)
     let _term = null, _fitAddon = null, _termWs = null, _resizeObs = null;
     async function ensureXterm() {
       if (_term) return true;
       try {
-        const [{ Terminal }, { FitAddon }] = await Promise.all([
-          import("https://cdn.jsdelivr.net/npm/@xterm/xterm@6/+esm"),
-          import("https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0/+esm"),
-        ]);
-        _term = new Terminal({
+        const TerminalCtor = window.Terminal;
+        const FitAddonCtor = window.FitAddon && window.FitAddon.FitAddon;
+        if (!TerminalCtor || !FitAddonCtor) {
+          el("termStatus").textContent = "xterm.js unavailable";
+          return false;
+        }
+        _term = new TerminalCtor({
           cursorBlink: true,
           fontSize: 13,
           fontFamily: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
           theme: { background: "#000000", foreground: "#ffffff", cursor: "#feef32" },
         });
-        _fitAddon = new FitAddon();
+        _fitAddon = new FitAddonCtor();
         _term.loadAddon(_fitAddon);
         _term.open(el("termContainer"));
         _fitAddon.fit();

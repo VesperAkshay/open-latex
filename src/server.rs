@@ -22,6 +22,13 @@ const FONT_JAKARTA_500: &[u8] = include_bytes!("../web/fonts/plus-jakarta-500.wo
 const FONT_JAKARTA_700: &[u8] = include_bytes!("../web/fonts/plus-jakarta-700.woff2");
 const FONT_JB_MONO_400: &[u8] = include_bytes!("../web/fonts/jetbrains-mono-400.woff2");
 const FONT_JB_MONO_600: &[u8] = include_bytes!("../web/fonts/jetbrains-mono-600.woff2");
+const VENDOR_PDFJS_MAIN: &[u8] = include_bytes!("../web/vendor/pdfjs/pdf.min.mjs");
+const VENDOR_PDFJS_WORKER: &[u8] = include_bytes!("../web/vendor/pdfjs/pdf.worker.min.mjs");
+const VENDOR_KATEX_JS: &[u8] = include_bytes!("../web/vendor/katex/katex.min.js");
+const VENDOR_KATEX_CSS: &[u8] = include_bytes!("../web/vendor/katex/katex.min.css");
+const VENDOR_XTERM_JS: &[u8] = include_bytes!("../web/vendor/xterm/xterm.js");
+const VENDOR_XTERM_CSS: &[u8] = include_bytes!("../web/vendor/xterm/xterm.css");
+const VENDOR_XTERM_FIT_JS: &[u8] = include_bytes!("../web/vendor/xterm/addon-fit.js");
 
 #[derive(Clone)]
 struct AppState {
@@ -137,6 +144,13 @@ pub async fn run_server(
         .route("/fonts/plus-jakarta-700.woff2", get(|| serve_font(FONT_JAKARTA_700)))
         .route("/fonts/jetbrains-mono-400.woff2", get(|| serve_font(FONT_JB_MONO_400)))
         .route("/fonts/jetbrains-mono-600.woff2", get(|| serve_font(FONT_JB_MONO_600)))
+        .route("/vendor/pdfjs/pdf.min.mjs", get(|| serve_static(VENDOR_PDFJS_MAIN, "text/javascript; charset=utf-8")))
+        .route("/vendor/pdfjs/pdf.worker.min.mjs", get(|| serve_static(VENDOR_PDFJS_WORKER, "text/javascript; charset=utf-8")))
+        .route("/vendor/katex/katex.min.js", get(|| serve_static(VENDOR_KATEX_JS, "text/javascript; charset=utf-8")))
+        .route("/vendor/katex/katex.min.css", get(|| serve_static(VENDOR_KATEX_CSS, "text/css; charset=utf-8")))
+        .route("/vendor/xterm/xterm.js", get(|| serve_static(VENDOR_XTERM_JS, "text/javascript; charset=utf-8")))
+        .route("/vendor/xterm/xterm.css", get(|| serve_static(VENDOR_XTERM_CSS, "text/css; charset=utf-8")))
+        .route("/vendor/xterm/addon-fit.js", get(|| serve_static(VENDOR_XTERM_FIT_JS, "text/javascript; charset=utf-8")))
         .route("/api/info", get(api_info))
         .route("/api/files", get(api_files))
         .route("/api/file", get(api_read_file).put(api_save_file).delete(api_delete_file))
@@ -230,10 +244,14 @@ async fn serve_index() -> Html<&'static str> {
 }
 
 async fn serve_font(bytes: &'static [u8]) -> impl IntoResponse {
+    serve_static(bytes, "font/woff2").await
+}
+
+async fn serve_static(bytes: &'static [u8], content_type: &'static str) -> impl IntoResponse {
     (
         StatusCode::OK,
         [
-            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CONTENT_TYPE, content_type),
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
         bytes,
