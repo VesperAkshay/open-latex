@@ -4,21 +4,45 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
-  <title>OPEN-LATEX</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=JetBrains+Mono:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" />
+  <title>open-latex</title>
   <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <!-- xterm.js for embedded interactive coding-agent terminal -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
   <style>
-    /* Inspired directly by rozebunker.nl:
-       - Thick #000 viewport frame & sharp 0px corners (except explicit round badges)
-       - White tiled graph-paper background (#fff + crisp black grid)
-       - Flat brand accents: Lemon #feef32, Coral #ff6641, Royal Blue #324cdf, Sky #9cc6ea
-       - Hard offset black shadows (5px 5px 0 #000) & uppercase tracked grotesque type */
+    /* Locally embedded fonts (zero network dependency, bundled inside binary) */
+    @font-face {
+      font-family: "Plus Jakarta Sans";
+      src: url("/fonts/plus-jakarta-500.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Plus Jakarta Sans";
+      src: url("/fonts/plus-jakarta-700.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("/fonts/jetbrains-mono-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("/fonts/jetbrains-mono-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* Inspired by Roze Bunker's bold palette (Lemon #feef32, Coral #ff6641, Royal #324cdf, Sky #9cc6ea)
+       paired with friendly, tactile rounded shapes and bundled Plus Jakarta Sans + JetBrains Mono. */
     :root,
     html[data-theme="light"] {
       color-scheme: light;
@@ -43,9 +67,9 @@
       --tok-math: #147a3e;
       --tok-brace: #000000;
       --tok-comment: #6f6f6f;
-      --font-ui: "Bricolage Grotesque", system-ui, sans-serif;
-      --font-mono-ui: "Space Mono", ui-monospace, monospace;
-      --font-code: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+      --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --font-mono-ui: "JetBrains Mono", ui-monospace, monospace;
+      --font-code: "JetBrains Mono", ui-monospace, monospace;
     }
 
     html[data-theme="dark"] {
@@ -140,24 +164,24 @@
       box-shadow: 2px 2px 0 var(--black);
     }
     .brand-title {
-      font-size: 20px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 2px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       color: var(--ink);
       white-space: nowrap;
     }
     .project-tag {
-      padding: 3px 8px;
+      padding: 4px 12px;
       border: 2px solid var(--frame);
+      border-radius: 999px;
       background: var(--sheet);
       color: var(--ink);
       font-family: var(--font-mono-ui);
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 1px;
-      max-width: 160px;
+      letter-spacing: 0.6px;
+      max-width: 165px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -173,15 +197,16 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 4px 8px;
+      padding: 5px 11px;
       border: 2px solid var(--frame);
+      border-radius: 999px;
       background: var(--sheet);
       color: var(--ink);
       font-family: var(--font-mono-ui);
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 1px;
+      letter-spacing: 0.5px;
       white-space: nowrap;
     }
     .status-box.ok { background: var(--yellow); color: var(--black); border-color: var(--black); }
@@ -199,21 +224,20 @@
     .dot.err { background: #ffffff; }
     .dot.busy { background: var(--royal); }
 
-    /* Brutalist Sharp 0px Buttons with Hard Offset Shadows */
+    /* Tactile Pill Buttons with Soft Offset Shadows */
     button {
       font-family: var(--font-ui);
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
+      letter-spacing: 0.2px;
       color: var(--black);
       background: var(--white);
-      border: 3px solid var(--black);
-      border-radius: 0px;
-      padding: 6px 10px;
+      border: 2.5px solid var(--black);
+      border-radius: 999px;
+      padding: 6px 13px;
       cursor: pointer;
-      box-shadow: 3px 3px 0 var(--black);
-      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
+      box-shadow: 2px 3px 0 var(--black);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.12s ease;
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
@@ -222,10 +246,10 @@
     button:hover {
       background: var(--sky);
       transform: translate(-1px, -1px);
-      box-shadow: 4px 4px 0 var(--black);
+      box-shadow: 3px 4px 0 var(--black);
     }
     button:active {
-      transform: translate(3px, 3px);
+      transform: translate(2px, 2px);
       box-shadow: 0 0 0 var(--black);
     }
     button.primary {
@@ -254,7 +278,8 @@
     .kbd {
       font-family: var(--font-mono-ui);
       font-size: 9px;
-      padding: 1px 4px;
+      padding: 1px 5px;
+      border-radius: 999px;
       border: 1.5px solid var(--black);
       background: var(--white);
       color: var(--black);
@@ -330,25 +355,26 @@
       flex-shrink: 0;
     }
     .engine-tag {
-      padding: 1px 6px;
+      padding: 2px 8px;
       background: var(--yellow);
       color: var(--black);
       border: 2px solid var(--black);
+      border-radius: 999px;
       font-size: 9px;
-      letter-spacing: 1px;
+      letter-spacing: 0.4px;
     }
     .file-list {
       overflow-y: auto;
-      padding: 8px;
+      padding: 10px 8px;
       flex: 1;
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
     .file-item {
-      padding: 7px 9px;
+      padding: 8px 11px;
       border: 2px solid var(--frame);
-      border-radius: 0px;
+      border-radius: 12px;
       cursor: pointer;
       color: var(--ink);
       background: var(--sheet);
@@ -359,28 +385,29 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.12s;
     }
     .file-item:hover {
       background: var(--sky);
       color: var(--black);
       transform: translate(-1px, -1px);
-      box-shadow: 3px 3px 0 var(--black);
+      box-shadow: 2px 3px 0 var(--black);
     }
     .file-item.active {
       background: var(--yellow);
       color: var(--black);
       border-color: var(--black);
-      font-weight: 700;
-      box-shadow: 3px 3px 0 var(--black);
+      font-weight: 600;
+      box-shadow: 2px 3px 0 var(--black);
     }
     .agent-badge {
       font-size: 9px;
-      padding: 1px 4px;
+      padding: 2px 6px;
+      border-radius: 999px;
       background: var(--royal);
       color: var(--white);
       font-family: var(--font-mono-ui);
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
     }
 
@@ -468,10 +495,11 @@
     .math-label {
       font-family: var(--font-mono-ui);
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 1px;
-      padding: 2px 6px;
+      letter-spacing: 0.6px;
+      padding: 2px 8px;
+      border-radius: 999px;
       background: var(--black);
       color: var(--white);
       flex-shrink: 0;
@@ -483,15 +511,17 @@
       position: absolute;
       z-index: 20;
       background: var(--sheet);
-      border: 3px solid var(--black);
+      border: 2.5px solid var(--black);
+      border-radius: 14px;
       box-shadow: var(--shadow-md);
       min-width: 248px;
       max-height: 220px;
       overflow-y: auto;
-      padding: 4px;
+      padding: 5px;
     }
     .ac-item {
-      padding: 6px 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
       cursor: pointer;
       display: flex;
       justify-content: space-between;
@@ -516,14 +546,14 @@
       z-index: 18;
       background: var(--black);
       color: var(--yellow);
-      border: 3px solid var(--yellow);
-      padding: 7px 14px;
+      border: 2.5px solid var(--yellow);
+      border-radius: 999px;
+      padding: 7px 16px;
       font-family: var(--font-mono-ui);
       font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.35);
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.16s ease;
@@ -568,9 +598,9 @@
     }
     .pdf-page-sheet {
       background: #ffffff;
-      border: 4px solid #000000;
-      border-radius: 0px;
-      box-shadow: 8px 8px 0 #000000;
+      border: 3px solid #000000;
+      border-radius: 12px;
+      box-shadow: 6px 6px 0 #000000;
       overflow: hidden;
       flex-shrink: 0;
       line-height: 0;
@@ -592,7 +622,7 @@
       pointer-events: none;
     }
 
-    /* Sharp Floating Control Bar */
+    /* Rounded Floating Control Pill Dock */
     .pdf-dock {
       position: absolute;
       bottom: 14px;
@@ -602,15 +632,15 @@
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      padding: 4px 6px;
+      padding: 5px 10px;
       background: var(--white);
       color: var(--black);
-      border: 3px solid var(--black);
-      border-radius: 0px;
-      box-shadow: 5px 5px 0 var(--black);
+      border: 2.5px solid var(--black);
+      border-radius: 999px;
+      box-shadow: 4px 4px 0 var(--black);
       font-family: var(--font-mono-ui);
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 600;
     }
     .pdf-dock button {
       border: 0;
@@ -644,8 +674,9 @@
     .empty-card {
       background: var(--royal);
       color: var(--white);
-      border: 4px solid var(--black);
-      box-shadow: 8px 8px 0 var(--black);
+      border: 3px solid var(--black);
+      border-radius: 20px;
+      box-shadow: 7px 7px 0 var(--black);
       padding: 26px 30px;
       max-width: 360px;
     }
@@ -689,13 +720,14 @@
       background: var(--white);
       color: var(--black);
       border: 2px solid var(--black);
+      border-radius: 999px;
       box-shadow: none;
-      padding: 4px 10px;
+      padding: 4px 12px;
       font-family: var(--font-mono-ui);
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 1.2px;
+      letter-spacing: 0.4px;
     }
     .tab:hover { background: var(--sky); }
     .tab.active {
@@ -713,7 +745,8 @@
     }
     .diag-item,
     .snap-item {
-      padding: 6px 9px;
+      padding: 6px 10px;
+      border-radius: 10px;
       border: 1.5px solid transparent;
       display: flex;
       align-items: center;
@@ -742,23 +775,23 @@
       background: var(--white);
       color: var(--black);
       border: 2px solid var(--black);
-      border-radius: 0px;
-      padding: 4px 8px;
+      border-radius: 999px;
+      padding: 4px 12px;
       font-family: var(--font-ui);
       font-weight: 700;
       font-size: 11.5px;
     }
     #termContainer { flex: 1; min-height: 0; width: 100%; background: #000000; padding: 5px 8px; }
 
-    /* Royal Blue Signature Modals (like Roze Bunker's #324cdf modal!) */
+    /* Royal Blue Rounded Modals */
     dialog {
       background: var(--royal);
       color: var(--white);
-      border: 4px solid var(--black);
-      border-radius: 0px;
+      border: 3.5px solid var(--black);
+      border-radius: 22px;
       padding: 24px 26px;
       width: min(560px, 94vw);
-      box-shadow: 10px 10px 0 var(--black);
+      box-shadow: 9px 9px 0 var(--black);
     }
     dialog::backdrop {
       background: rgba(0, 0, 0, 0.72);
@@ -766,9 +799,8 @@
     dialog h3 {
       margin: 0 0 8px;
       font-size: 24px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       color: var(--white);
     }
     dialog label {
@@ -777,22 +809,22 @@
       color: var(--yellow);
       font-family: var(--font-mono-ui);
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 1px;
+      letter-spacing: 0.6px;
     }
     dialog select,
     dialog input[type="password"],
     dialog textarea {
       width: 100%;
-      padding: 8px 10px;
-      border-radius: 0px;
+      padding: 9px 12px;
+      border-radius: 12px;
       background: var(--white);
       color: var(--black);
-      border: 3px solid var(--black);
+      border: 2.5px solid var(--black);
       font-family: var(--font-ui);
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 500;
     }
     dialog textarea {
       font-family: var(--font-code);
@@ -830,11 +862,12 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 9px 12px;
+      padding: 10px 14px;
+      border-radius: 14px;
       background: var(--white);
       color: var(--black);
-      border: 3px solid var(--black);
-      box-shadow: 4px 4px 0 var(--black);
+      border: 2.5px solid var(--black);
+      box-shadow: 3px 3px 0 var(--black);
     }
   </style>
 </head>

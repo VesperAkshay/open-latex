@@ -18,6 +18,10 @@ use tokio::sync::{broadcast, Mutex};
 use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, terminal};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
+const FONT_JAKARTA_500: &[u8] = include_bytes!("../web/fonts/plus-jakarta-500.woff2");
+const FONT_JAKARTA_700: &[u8] = include_bytes!("../web/fonts/plus-jakarta-700.woff2");
+const FONT_JB_MONO_400: &[u8] = include_bytes!("../web/fonts/jetbrains-mono-400.woff2");
+const FONT_JB_MONO_600: &[u8] = include_bytes!("../web/fonts/jetbrains-mono-600.woff2");
 
 #[derive(Clone)]
 struct AppState {
@@ -129,6 +133,10 @@ pub async fn run_server(
 
     let app = Router::new()
         .route("/", get(serve_index))
+        .route("/fonts/plus-jakarta-500.woff2", get(|| serve_font(FONT_JAKARTA_500)))
+        .route("/fonts/plus-jakarta-700.woff2", get(|| serve_font(FONT_JAKARTA_700)))
+        .route("/fonts/jetbrains-mono-400.woff2", get(|| serve_font(FONT_JB_MONO_400)))
+        .route("/fonts/jetbrains-mono-600.woff2", get(|| serve_font(FONT_JB_MONO_600)))
         .route("/api/info", get(api_info))
         .route("/api/files", get(api_files))
         .route("/api/file", get(api_read_file).put(api_save_file))
@@ -212,6 +220,17 @@ async fn trigger_compile(state: AppState) -> compiler::CompileResult {
 
 async fn serve_index() -> Html<&'static str> {
     Html(INDEX_HTML)
+}
+
+async fn serve_font(bytes: &'static [u8]) -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        bytes,
+    )
 }
 
 async fn api_info(State(state): State<AppState>) -> Json<InfoResponse> {
