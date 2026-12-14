@@ -4,76 +4,84 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
-  <title>open·latex — Local Typesetting Studio</title>
-  <!-- Editorial typography pairing: Newsreader (serif brand), Inter (UI), JetBrains Mono (code) -->
+  <title>OPEN·LATEX — Brutalist Typesetting Studio</title>
+  <!-- Modern Neo-Brutalist typography: Syne (brand), Space Grotesk (UI), Space Mono (badges), JetBrains Mono (code) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" />
   <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <!-- xterm.js for embedded interactive coding-agent terminal -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
   <style>
-    /* Typesetter's Desk palette — Archival Paper (light) & Warm Charcoal (dark).
-       No neon gradients or generic indigo-purple dark mode. */
+    /* Modern Neo-Brutalist Palette — Cream Newsprint + Pitch Ink + Flat Dopamine Accents.
+       Zero blur shadows, zero neon gradients, asymmetric shapes & tilted stamps. */
     :root,
     html[data-theme="light"] {
       color-scheme: light;
-      --paper: #f6f4ee;
-      --paper-2: #efece4;
+      --bg: #fffdf5;
+      --surface: #fffdf5;
       --sheet: #ffffff;
-      --well: #e6e2d8;
-      --ink: #1a1916;
-      --ink-2: #575249;
-      --ink-3: #857f74;
-      --rule: #dcd7cc;
-      --rule-strong: #c5bfb1;
-      --accent: #b43b2a;        /* Vermilion proof-mark red */
-      --accent-hover: #942e20;
-      --accent-soft: rgba(180, 59, 42, 0.09);
-      --ok: #1f6b47;            /* Library green */
-      --ok-soft: rgba(31, 107, 71, 0.11);
-      --warn: #9a630b;          /* Ochre */
-      --err: #b43b2a;
-      --tok-cmd: #1d4ed8;       /* Blueprint cobalt */
-      --tok-env: #9a4a12;       /* Burnt sienna */
-      --tok-math: #1f6b47;      /* Forest green */
-      --tok-brace: #0f766e;     /* Deep teal */
-      --tok-comment: #857f74;   /* Pencil gray */
-      --shadow-sm: 0 1px 2px rgba(26, 25, 22, 0.05);
-      --shadow-lg: 0 20px 48px rgba(26, 25, 22, 0.18);
-      --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-      --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --radius: 6px;
+      --well: #f2ede0;
+      --dot-color: #d6ceb8;
+      --ink: #0d0d0d;
+      --ink-2: #3d3b36;
+      --ink-3: #6c675c;
+      --border: #0d0d0d;
+      --rule-soft: #d9d2c0;
+      --yellow: #ffe14d;
+      --lime: #b8f25a;
+      --coral: #ff5733;
+      --sky: #7cc4fa;
+      --lilac: #d8b4fe;
+      --shadow-xs: 2px 2px 0 #0d0d0d;
+      --shadow-sm: 3px 3px 0 #0d0d0d;
+      --shadow-md: 5px 5px 0 #0d0d0d;
+      --shadow-lg: 7px 7px 0 #0d0d0d;
+      --ok: #126138;
+      --warn: #8a5600;
+      --err: #c92a2a;
+      --tok-cmd: #1d4ed8;
+      --tok-env: #c2410c;
+      --tok-math: #15803d;
+      --tok-brace: #0f766e;
+      --tok-comment: #78716c;
+      --font-display: "Syne", "Space Grotesk", system-ui, sans-serif;
+      --font-ui: "Space Grotesk", system-ui, sans-serif;
+      --font-mono-ui: "Space Mono", ui-monospace, monospace;
+      --font-code: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
     }
 
     html[data-theme="dark"] {
       color-scheme: dark;
-      --paper: #1d1c19;
-      --paper-2: #25231f;
-      --sheet: #151412;
-      --well: #0f0e0c;
-      --ink: #eeebe2;
-      --ink-2: #aaa396;
-      --ink-3: #756f65;
-      --rule: #312f2a;
-      --rule-strong: #46433b;
-      --accent: #d95b48;
-      --accent-hover: #e57260;
-      --accent-soft: rgba(217, 91, 72, 0.14);
-      --ok: #4fa678;
-      --ok-soft: rgba(79, 166, 120, 0.16);
-      --warn: #d69b3a;
-      --err: #e06350;
-      --tok-cmd: #7fb0f7;
-      --tok-env: #e09f63;
-      --tok-math: #7ec79b;
-      --tok-brace: #6bc2b8;
-      --tok-comment: #7a746a;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+      --bg: #151513;
+      --surface: #1b1b18;
+      --sheet: #11110f;
+      --well: #0c0c0a;
+      --dot-color: #2c2b25;
+      --ink: #f6f3e8;
+      --ink-2: #c9c3b3;
+      --ink-3: #8c877a;
+      --border: #f6f3e8;
+      --rule-soft: #36342e;
+      --yellow: #ffe14d;
+      --lime: #b8f25a;
+      --coral: #ff6b4a;
+      --sky: #7cc4fa;
+      --lilac: #d8b4fe;
+      --shadow-xs: 2px 2px 0 #f6f3e8;
+      --shadow-sm: 3px 3px 0 #f6f3e8;
+      --shadow-md: 5px 5px 0 #f6f3e8;
+      --shadow-lg: 7px 7px 0 #f6f3e8;
+      --ok: #b8f25a;
+      --warn: #ffe14d;
+      --err: #ff6b4a;
+      --tok-cmd: #7cc4fa;
+      --tok-env: #fdba74;
+      --tok-math: #b8f25a;
+      --tok-brace: #5eead4;
+      --tok-comment: #8c877a;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -81,12 +89,11 @@
       margin: 0;
       padding: 0;
       height: 100%;
-      background: var(--paper);
+      background: var(--bg);
       color: var(--ink);
-      font-family: var(--font-sans);
+      font-family: var(--font-ui);
       font-size: 13px;
-      line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
+      line-height: 1.4;
       overflow: hidden;
     }
 
@@ -94,32 +101,33 @@
     select:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
-      outline: 2px solid var(--accent);
+      outline: 3px solid var(--sky);
       outline-offset: 2px;
     }
 
     .app {
       display: grid;
-      grid-template-rows: 50px 1fr 184px;
+      grid-template-rows: 58px 1fr 188px;
       height: 100vh;
     }
     .app.diag-collapsed {
-      grid-template-rows: 50px 1fr 36px;
+      grid-template-rows: 58px 1fr 40px;
     }
     .app.term-expanded {
-      grid-template-rows: 50px 1fr 348px;
+      grid-template-rows: 58px 1fr 360px;
     }
 
-    /* Header — Calm Editorial Masthead */
+    /* Header — Bold Poster Bar with asymmetric stickers */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 16px;
-      background: var(--paper);
-      border-bottom: 1px solid var(--rule);
-      gap: 12px;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 3px solid var(--border);
+      gap: 10px;
       min-width: 0;
+      z-index: 5;
     }
     .brand {
       display: flex;
@@ -127,232 +135,234 @@
       gap: 10px;
       min-width: 0;
     }
-    .logo-mark {
-      width: 26px;
-      height: 26px;
-      border-radius: 5px;
-      background: var(--ink);
-      color: var(--paper);
-      display: grid;
-      place-items: center;
-      font-family: var(--font-serif);
-      font-size: 13px;
-      font-weight: 600;
+    .logo-stamp {
+      padding: 4px 9px;
+      background: var(--yellow);
+      color: #0d0d0d;
+      border: 2.5px solid var(--border);
+      border-radius: 10px 3px 10px 3px;
+      box-shadow: var(--shadow-xs);
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 800;
       letter-spacing: -0.04em;
+      transform: rotate(-2deg);
       flex-shrink: 0;
+      user-select: none;
     }
-    .wordmark {
-      font-family: var(--font-serif);
-      font-size: 18px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
+    .project-pill {
+      padding: 3px 10px;
+      border: 2px solid var(--border);
+      border-radius: 999px;
+      background: var(--sheet);
+      font-family: var(--font-mono-ui);
+      font-size: 11px;
+      font-weight: 700;
       color: var(--ink);
-      white-space: nowrap;
-    }
-    .wordmark .dot-sep {
-      color: var(--accent);
-      margin: 0 1px;
-    }
-    .masthead-divider {
-      width: 1px;
-      height: 18px;
-      background: var(--rule-strong);
-      flex-shrink: 0;
-    }
-    .project-name {
-      color: var(--ink-2);
-      font-size: 12.5px;
-      font-weight: 500;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      max-width: 170px;
     }
 
     .toolbar {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       flex-shrink: 0;
     }
-    .toolbar-group {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      padding-left: 8px;
-      margin-left: 2px;
-      border-left: 1px solid var(--rule);
-    }
-
-    .status-chip {
+    .sticker {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       padding: 4px 9px;
+      border: 2px solid var(--border);
       border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      background: var(--paper-2);
-      border: 1px solid var(--rule);
-      color: var(--ink-2);
+      font-family: var(--font-mono-ui);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      background: var(--sheet);
+      color: var(--ink);
       white-space: nowrap;
     }
+    .sticker.ok { background: var(--lime); color: #0d0d0d; transform: rotate(1deg); }
+    .sticker.busy { background: var(--yellow); color: #0d0d0d; transform: rotate(-1deg); }
+    .sticker.err { background: var(--coral); color: #fff; transform: rotate(1.2deg); }
     .dot {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--ink-3);
+      border: 1.5px solid #0d0d0d;
+      background: #fff;
       flex-shrink: 0;
     }
-    .dot.ok { background: var(--ok); }
-    .dot.err { background: var(--err); }
-    .dot.busy { background: var(--warn); }
+    .dot.ok { background: #16a34a; }
+    .dot.err { background: #dc2626; }
+    .dot.busy { background: #f59e0b; }
 
+    /* Tactile Neo-Brutalist Buttons */
     button {
-      font-family: var(--font-sans);
+      font-family: var(--font-ui);
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 700;
       color: var(--ink);
       background: var(--sheet);
-      border: 1px solid var(--rule);
-      border-radius: var(--radius);
-      padding: 5px 10px;
+      border: 2px solid var(--border);
+      border-radius: 8px 3px 8px 3px;
+      padding: 5px 11px;
       cursor: pointer;
-      box-shadow: var(--shadow-sm);
-      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      box-shadow: var(--shadow-xs);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
       gap: 5px;
     }
     button:hover {
-      background: var(--paper-2);
-      border-color: var(--rule-strong);
+      transform: translate(-1px, -1px);
+      box-shadow: var(--shadow-sm);
+    }
+    button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 0 0 0 var(--border);
     }
     button.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
+      background: var(--yellow);
+      color: #0d0d0d;
+      border-radius: 999px;
+      padding: 5px 14px;
     }
-    button.primary:hover {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
+    button.accent-sky {
+      background: var(--sky);
+      color: #0d0d0d;
+    }
+    button.accent-coral {
+      background: var(--coral);
+      color: #fff;
+      border-radius: 999px;
+    }
+    button.accent-lime {
+      background: var(--lime);
+      color: #0d0d0d;
     }
     button.active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    button.ghost {
-      background: transparent;
-      border-color: transparent;
-      box-shadow: none;
-      color: var(--ink-2);
-    }
-    button.ghost:hover {
-      background: var(--paper-2);
-      color: var(--ink);
+      background: var(--lilac);
+      color: #0d0d0d;
     }
     .kbd {
-      font-family: var(--font-mono);
-      font-size: 10px;
+      font-family: var(--font-mono-ui);
+      font-size: 9.5px;
       padding: 1px 4px;
+      border: 1.5px solid #0d0d0d;
       border-radius: 3px;
-      background: rgba(255, 255, 255, 0.22);
-      color: inherit;
+      background: #fff;
+      color: #0d0d0d;
     }
 
-    /* Main Split Workspace — generous preview proportion like modern studios */
+    /* Main Split Workspace — asymmetric ratios */
     main {
       display: grid;
-      grid-template-columns: 188px 1fr 1.18fr;
+      grid-template-columns: 192px 0.96fr 1.24fr;
       min-height: 0;
     }
     .app.preview-wide main {
-      grid-template-columns: 0px 0.8fr 1.2fr;
+      grid-template-columns: 0px 0.72fr 1.28fr;
     }
     .app.preview-wide aside.files {
       overflow: hidden;
       border-right: 0;
     }
 
+    /* Files Rail */
     aside.files {
-      background: var(--paper);
-      border-right: 1px solid var(--rule);
+      background: var(--surface);
+      border-right: 3px solid var(--border);
       display: flex;
       flex-direction: column;
       min-height: 0;
     }
-    .pane-title {
-      height: 34px;
+    .pane-head {
+      height: 36px;
       padding: 0 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      font-family: var(--font-mono-ui);
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--ink-3);
-      background: var(--paper);
-      border-bottom: 1px solid var(--rule);
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      background: var(--surface);
+      border-bottom: 2.5px solid var(--border);
       flex-shrink: 0;
     }
-    .pane-title-meta {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 400;
-      text-transform: none;
-      letter-spacing: 0;
-      color: var(--ink-2);
+    .engine-tag {
+      padding: 1px 6px;
+      background: var(--lime);
+      color: #0d0d0d;
+      border: 1.5px solid var(--border);
+      border-radius: 999px;
+      font-size: 9.5px;
     }
-
     .file-list {
       overflow-y: auto;
-      padding: 8px;
+      padding: 10px 8px;
       flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
     .file-item {
-      padding: 6px 9px;
-      border-radius: 5px;
+      padding: 7px 10px;
+      border: 2px solid transparent;
+      border-radius: 10px 3px 10px 3px;
       cursor: pointer;
       color: var(--ink-2);
-      font-family: var(--font-mono);
+      font-family: var(--font-code);
       font-size: 12px;
+      font-weight: 500;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 2px;
-      transition: background 0.12s, color 0.12s;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s;
     }
     .file-item:hover {
-      background: var(--paper-2);
+      background: var(--well);
+      border-color: var(--border);
       color: var(--ink);
+      transform: translate(-1px, -1px);
+      box-shadow: var(--shadow-xs);
     }
     .file-item.active {
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 500;
+      background: var(--yellow);
+      color: #0d0d0d;
+      border-color: var(--border);
+      font-weight: 600;
+      box-shadow: var(--shadow-xs);
+      transform: rotate(-0.6deg);
     }
     .agent-badge {
-      font-size: 9.5px;
+      font-size: 9px;
       padding: 1px 5px;
       border-radius: 999px;
-      background: var(--ok-soft);
-      color: var(--ok);
-      font-family: var(--font-sans);
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      background: var(--lime);
+      color: #0d0d0d;
+      border: 1.5px solid #0d0d0d;
+      font-family: var(--font-mono-ui);
+      font-weight: 700;
     }
 
-    /* Manuscript Editor Pane */
+    /* Code Editor Pane */
     .editor-pane {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      border-right: 1px solid var(--rule);
+      border-right: 3px solid var(--border);
       position: relative;
       background: var(--sheet);
     }
@@ -367,13 +377,12 @@
       width: 48px;
       padding: 14px 10px 14px 0;
       text-align: right;
-      font-family: var(--font-mono);
+      font-family: var(--font-code);
       font-size: 12.5px;
       line-height: 1.65;
-      font-variant-numeric: tabular-nums;
       color: var(--ink-3);
-      background: var(--paper);
-      border-right: 1px solid var(--rule);
+      background: var(--surface);
+      border-right: 2px solid var(--rule-soft);
       overflow: hidden;
       user-select: none;
       white-space: pre;
@@ -393,11 +402,11 @@
       width: 100%;
       height: 100%;
       margin: 0;
-      padding: 14px 18px;
+      padding: 14px 16px;
       border: 0;
       outline: none;
       resize: none;
-      font-family: var(--font-mono);
+      font-family: var(--font-code);
       font-size: 13px;
       line-height: 1.65;
       tab-size: 2;
@@ -405,115 +414,110 @@
       overflow: auto;
       background: transparent;
     }
-    pre#highlight {
-      pointer-events: none;
-      color: var(--ink);
-      z-index: 1;
-    }
-    textarea#editor {
-      color: transparent;
-      caret-color: var(--accent);
-      z-index: 2;
-    }
-    textarea#editor::selection {
-      background: var(--accent-soft);
-    }
+    pre#highlight { pointer-events: none; color: var(--ink); z-index: 1; }
+    textarea#editor { color: transparent; caret-color: var(--coral); z-index: 2; }
+    textarea#editor::selection { background: rgba(255, 225, 77, 0.45); }
 
-    .tok-cmd { color: var(--tok-cmd); font-weight: 500; }
+    .tok-cmd { color: var(--tok-cmd); font-weight: 600; }
     .tok-comment { color: var(--tok-comment); font-style: italic; }
-    .tok-math { color: var(--tok-math); }
+    .tok-math { color: var(--tok-math); font-weight: 500; }
     .tok-brace { color: var(--tok-brace); }
-    .tok-env { color: var(--tok-env); font-weight: 500; }
+    .tok-env { color: var(--tok-env); font-weight: 600; }
 
-    /* Instant Math Preview Strip */
+    /* Instant Math Preview Ribbon */
     .math-preview {
-      border-top: 1px solid var(--rule);
-      background: var(--paper);
+      border-top: 2.5px solid var(--border);
+      background: var(--lime);
+      color: #0d0d0d;
       padding: 7px 14px;
       display: flex;
       align-items: center;
       gap: 12px;
-      min-height: 38px;
+      min-height: 40px;
       overflow-x: auto;
       flex-shrink: 0;
     }
     .math-label {
+      font-family: var(--font-mono-ui);
       font-size: 10px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent);
-      font-weight: 600;
+      padding: 2px 6px;
+      background: #0d0d0d;
+      color: #fff;
+      border-radius: 999px;
       flex-shrink: 0;
     }
-    #mathRender {
-      color: var(--ink);
-      font-size: 14.5px;
-      white-space: nowrap;
-    }
+    #mathRender { font-size: 15px; white-space: nowrap; }
 
     /* Autocomplete Popup */
     .ac-menu {
       position: absolute;
       z-index: 20;
       background: var(--sheet);
-      border: 1px solid var(--rule-strong);
-      border-radius: 7px;
-      box-shadow: var(--shadow-lg);
-      min-width: 240px;
-      max-height: 210px;
+      border: 2.5px solid var(--border);
+      border-radius: 12px 4px 12px 4px;
+      box-shadow: var(--shadow-md);
+      min-width: 248px;
+      max-height: 220px;
       overflow-y: auto;
-      padding: 4px;
+      padding: 5px;
     }
     .ac-item {
       padding: 6px 9px;
-      border-radius: 5px;
+      border-radius: 6px;
       cursor: pointer;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      font-family: var(--font-mono);
+      font-family: var(--font-code);
       font-size: 12px;
       color: var(--ink);
     }
     .ac-item.selected {
-      background: var(--accent);
-      color: #fff;
+      background: var(--yellow);
+      color: #0d0d0d;
+      border: 1.5px solid #0d0d0d;
+      font-weight: 600;
     }
     .ac-hint {
       color: var(--ink-3);
-      font-family: var(--font-sans);
+      font-family: var(--font-ui);
       font-size: 11px;
     }
-    .ac-item.selected .ac-hint {
-      color: rgba(255, 255, 255, 0.85);
-    }
+    .ac-item.selected .ac-hint { color: #0d0d0d; }
 
     .toast {
       position: absolute;
-      bottom: 48px;
+      bottom: 50px;
       right: 16px;
-      z-index: 15;
-      background: var(--ink);
-      color: var(--paper);
-      padding: 7px 13px;
-      border-radius: var(--radius);
-      font-size: 12px;
-      font-weight: 500;
-      box-shadow: var(--shadow-lg);
+      z-index: 18;
+      background: #0d0d0d;
+      color: var(--yellow);
+      border: 2px solid var(--yellow);
+      border-radius: 999px;
+      padding: 7px 15px;
+      font-family: var(--font-mono-ui);
+      font-size: 11.5px;
+      font-weight: 700;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.25);
+      transform: rotate(-1deg);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.18s ease;
+      transition: opacity 0.16s ease;
     }
     .toast.show { opacity: 1; }
 
-    /* PDF Drafting Well — clean Prism-style HiDPI canvas viewer */
+    /* Dot-Grid Drafting Well + Big Crisp PDF.js Sheets */
     .preview-pane {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      background: var(--well);
+      background-color: var(--well);
+      background-image: radial-gradient(var(--dot-color) 1.3px, transparent 1.3px);
+      background-size: 18px 18px;
       position: relative;
     }
     .preview-controls {
@@ -522,7 +526,7 @@
       gap: 6px;
       text-transform: none;
       letter-spacing: 0;
-      font-weight: 400;
+      font-weight: 700;
     }
     .preview-body {
       position: relative;
@@ -536,33 +540,27 @@
       height: 100%;
       overflow-y: auto;
       overflow-x: auto;
-      padding: 20px 22px 68px;
+      padding: 20px 24px 76px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 18px;
+      gap: 22px;
     }
     .pdf-page-sheet {
       background: #ffffff;
-      border-radius: 3px;
-      box-shadow: 0 1px 3px rgba(26, 25, 22, 0.08), 0 8px 28px rgba(26, 25, 22, 0.12);
+      border: 2.5px solid #0d0d0d;
+      border-radius: 2px;
+      box-shadow: 7px 7px 0 #0d0d0d;
       overflow: hidden;
       flex-shrink: 0;
       line-height: 0;
     }
-    .pdf-page-sheet canvas {
-      display: block;
-    }
-    .pdf-frame {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: var(--well);
-    }
+    .pdf-page-sheet canvas { display: block; }
+    .pdf-frame { width: 100%; height: 100%; border: 0; background: var(--well); }
     .compare-side .pdf-scroll,
     .compare-side .pdf-frame {
       width: 50%;
-      border-right: 1px solid var(--rule-strong);
+      border-right: 3px solid var(--border);
       padding-left: 12px;
       padding-right: 12px;
     }
@@ -573,234 +571,231 @@
       height: 100%;
       pointer-events: none;
     }
+
+    /* Tilted Pill Dock */
     .pdf-dock {
       position: absolute;
       bottom: 14px;
       left: 50%;
-      transform: translateX(-50%);
+      transform: translateX(-50%) rotate(-0.6deg);
       z-index: 12;
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 5px 8px;
+      padding: 5px 10px;
       background: var(--sheet);
-      border: 1px solid var(--rule-strong);
+      border: 2.5px solid var(--border);
       border-radius: 999px;
-      box-shadow: var(--shadow-lg);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
+      box-shadow: var(--shadow-md);
+      font-family: var(--font-mono-ui);
+      font-size: 11.5px;
+      font-weight: 700;
     }
     .pdf-dock button {
       border: 0;
       background: transparent;
       box-shadow: none;
-      padding: 3px 7px;
+      padding: 3px 8px;
       border-radius: 999px;
-      font-size: 12px;
-      color: var(--ink-2);
+      color: var(--ink);
+      transform: none;
     }
     .pdf-dock button:hover {
-      background: var(--paper-2);
-      color: var(--ink);
+      background: var(--yellow);
+      color: #0d0d0d;
+      box-shadow: none;
+      transform: none;
     }
     .pdf-dock .dock-sep {
-      width: 1px;
-      height: 14px;
-      background: var(--rule);
+      width: 2px;
+      height: 16px;
+      background: var(--border);
       margin: 0 3px;
     }
-    .pdf-dock .dock-val {
-      min-width: 44px;
-      text-align: center;
-      color: var(--ink);
-      font-weight: 500;
-    }
+    .pdf-dock .dock-val { min-width: 46px; text-align: center; }
+
     .empty-state {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
-      color: var(--ink-2);
-      text-align: center;
       padding: 28px;
     }
     .empty-card {
       background: var(--sheet);
-      border: 1px solid var(--rule);
-      border-radius: 10px;
-      padding: 24px 28px;
-      max-width: 340px;
-      box-shadow: var(--shadow-sm);
+      border: 3px solid var(--border);
+      border-radius: 20px 4px 20px 4px;
+      box-shadow: var(--shadow-lg);
+      padding: 26px 30px;
+      max-width: 360px;
+      transform: rotate(-1deg);
     }
     .empty-card h4 {
-      margin: 0 0 6px;
-      font-family: var(--font-serif);
-      font-size: 18px;
-      font-weight: 600;
-      color: var(--ink);
+      margin: 0 0 8px;
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
     }
-    .empty-card p {
-      margin: 0;
-      font-size: 12.5px;
-      color: var(--ink-2);
-      line-height: 1.5;
-    }
+    .empty-card p { margin: 0; font-size: 13px; color: var(--ink-2); }
     .empty-card code {
-      font-family: var(--font-mono);
+      font-family: var(--font-code);
       font-size: 11.5px;
       padding: 1px 5px;
+      border: 1.5px solid var(--border);
       border-radius: 4px;
-      background: var(--paper-2);
-      color: var(--ink);
+      background: var(--yellow);
+      color: #0d0d0d;
     }
     .hidden { display: none !important; }
 
-    /* Bottom Drawer: Diagnostics, Snapshots, Terminal */
+    /* Bottom Drawer */
     footer.bottom-panel {
-      background: var(--paper);
-      border-top: 1px solid var(--rule);
+      background: var(--surface);
+      border-top: 3px solid var(--border);
       display: flex;
       flex-direction: column;
       min-height: 0;
     }
     .tab-bar {
-      height: 36px;
+      height: 40px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 0 10px;
-      border-bottom: 1px solid var(--rule);
+      border-bottom: 2.5px solid var(--border);
       flex-shrink: 0;
     }
-    .tabs { display: flex; gap: 4px; }
+    .tabs { display: flex; gap: 6px; }
     .tab {
-      background: transparent;
-      border: 1px solid transparent;
+      background: var(--sheet);
+      border: 2px solid var(--border);
+      border-radius: 999px;
       box-shadow: none;
-      padding: 4px 10px;
-      font-size: 11.5px;
-      font-weight: 500;
-      color: var(--ink-2);
-      border-radius: 5px;
-    }
-    .tab:hover {
-      background: var(--paper-2);
+      padding: 3px 12px;
+      font-family: var(--font-mono-ui);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
       color: var(--ink);
     }
+    .tab:hover { background: var(--well); transform: translate(-1px, -1px); box-shadow: var(--shadow-xs); }
     .tab.active {
-      color: var(--accent);
-      background: var(--accent-soft);
-      border-color: transparent;
-      font-weight: 600;
+      background: var(--yellow);
+      color: #0d0d0d;
+      box-shadow: var(--shadow-xs);
+      transform: rotate(-1deg);
     }
     .panel-body {
       overflow-y: auto;
       padding: 8px 14px;
-      font-family: var(--font-mono);
+      font-family: var(--font-code);
       font-size: 12px;
       flex: 1;
       background: var(--sheet);
     }
     .diag-item,
     .snap-item {
-      padding: 5px 8px;
-      border-radius: 5px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1.5px solid transparent;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      margin-bottom: 3px;
     }
     .diag-item { justify-content: flex-start; cursor: pointer; }
     .diag-item:hover,
-    .snap-item:hover { background: var(--paper); }
-    .diag-sev-error { color: var(--err); font-weight: 600; }
-    .diag-sev-warning { color: var(--warn); font-weight: 600; }
+    .snap-item:hover { background: var(--well); border-color: var(--border); }
+    .diag-sev-error { color: var(--err); font-weight: 700; }
+    .diag-sev-warning { color: var(--warn); font-weight: 700; }
     .diag-log { color: var(--ink-2); white-space: pre-wrap; margin: 6px 0 0; font-size: 11.5px; }
 
-    #termPanel {
-      display: flex;
-      flex-direction: column;
-      padding: 0;
-      overflow: hidden;
-      background: #141311;
-    }
+    #termPanel { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #11110f; }
     .term-toolbar {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      background: var(--paper);
-      border-bottom: 1px solid var(--rule);
+      gap: 7px;
+      padding: 7px 12px;
+      background: var(--surface);
+      border-bottom: 2.5px solid var(--border);
       flex-shrink: 0;
     }
     .term-toolbar select {
       background: var(--sheet);
       color: var(--ink);
-      border: 1px solid var(--rule);
-      border-radius: 5px;
-      padding: 4px 8px;
-      font: inherit;
+      border: 2px solid var(--border);
+      border-radius: 8px 3px 8px 3px;
+      padding: 4px 9px;
+      font-family: var(--font-ui);
+      font-weight: 600;
       font-size: 12px;
     }
-    #termContainer {
-      flex: 1;
-      min-height: 0;
-      width: 100%;
-      background: #141311;
-      padding: 4px 6px;
-    }
+    #termContainer { flex: 1; min-height: 0; width: 100%; background: #11110f; padding: 5px 8px; }
 
-    /* Native Modal Dialogs */
+    /* Neo-Brutalist Modals */
     dialog {
-      background: var(--sheet);
+      background: var(--bg);
       color: var(--ink);
-      border: 1px solid var(--rule-strong);
-      border-radius: 10px;
+      border: 3px solid var(--border);
+      border-radius: 20px 6px 20px 6px;
       padding: 22px 24px;
-      width: min(480px, 92vw);
+      width: min(540px, 94vw);
       box-shadow: var(--shadow-lg);
     }
     dialog::backdrop {
-      background: rgba(20, 18, 15, 0.45);
+      background: rgba(13, 13, 13, 0.55);
       backdrop-filter: blur(2px);
     }
     dialog h3 {
       margin: 0 0 6px;
-      font-family: var(--font-serif);
-      font-size: 21px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
     }
     dialog label {
       display: block;
       margin: 12px 0 4px;
-      color: var(--ink-2);
-      font-size: 12px;
-      font-weight: 500;
+      color: var(--ink);
+      font-family: var(--font-mono-ui);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
     }
     dialog select,
-    dialog input[type="password"] {
+    dialog input[type="password"],
+    dialog textarea {
       width: 100%;
       padding: 8px 10px;
-      border-radius: var(--radius);
-      background: var(--paper);
+      border-radius: 10px 3px 10px 3px;
+      background: var(--sheet);
       color: var(--ink);
-      border: 1px solid var(--rule);
-      font: inherit;
-    }
-    .dialog-sub {
-      color: var(--ink-2);
+      border: 2px solid var(--border);
+      font-family: var(--font-ui);
       font-size: 12.5px;
-      margin: 0 0 14px;
-      line-height: 1.5;
+      font-weight: 500;
     }
+    dialog textarea {
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      resize: vertical;
+      min-height: 92px;
+    }
+    .dialog-sub { color: var(--ink-2); font-size: 12.5px; margin: 0 0 14px; line-height: 1.45; }
     .dialog-section-label {
+      font-family: var(--font-mono-ui);
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--ink-3);
+      letter-spacing: 0.05em;
+      color: var(--ink);
       margin-bottom: 8px;
+    }
+    .dialog-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
     }
     .dialog-actions {
       display: flex;
@@ -808,16 +803,17 @@
       gap: 8px;
       margin-top: 18px;
       padding-top: 14px;
-      border-top: 1px solid var(--rule);
+      border-top: 2px solid var(--border);
     }
     .agent-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 12px;
-      background: var(--paper);
-      border: 1px solid var(--rule);
-      border-radius: var(--radius);
+      padding: 9px 12px;
+      background: var(--sheet);
+      border: 2px solid var(--border);
+      border-radius: 12px 4px 12px 4px;
+      box-shadow: var(--shadow-xs);
     }
   </style>
 </head>
@@ -825,55 +821,49 @@
   <div class="app" id="app">
     <header>
       <div class="brand">
-        <div class="logo-mark" aria-hidden="true">T</div>
-        <span class="wordmark">open<span class="dot-sep">·</span>latex</span>
-        <span class="masthead-divider" aria-hidden="true"></span>
-        <span class="project-name" id="projectName">loading…</span>
+        <div class="logo-stamp">OPEN·LaTeX</div>
+        <span class="project-pill" id="projectName">loading…</span>
       </div>
 
       <div class="toolbar">
-        <span class="status-chip" title="Live filesystem watcher">
+        <span class="sticker" id="wsBadge" title="Live filesystem watcher">
           <span class="dot" id="wsDot"></span>
-          <span id="wsText">connecting</span>
+          <span id="wsText">sync</span>
         </span>
-        <span class="status-chip" title="Latest compilation status">
+        <span class="sticker" id="compileBadge" title="Latest compile status">
           <span class="dot" id="compileDot"></span>
           <span id="compileText">idle</span>
         </span>
 
-        <div class="toolbar-group">
-          <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
-          <button id="importPdfBtn" title="Upload a reference PDF to clone">Import PDF</button>
-          <button id="aiCloneBtn" class="hidden" title="Clone staged PDF using your Vision API key">AI Clone</button>
-          <button id="diffBtn" class="hidden" title="Compute visual similarity score vs reference PDF">Diff</button>
-          <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
-          <button id="removeRefBtn" class="hidden ghost" title="Remove staged reference PDF">✕ Ref</button>
-        </div>
+        <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
+        <button id="importPdfBtn" title="Upload a reference PDF to clone">Import PDF</button>
+        <button id="aiCloneBtn" class="hidden accent-sky" title="Clone staged PDF using your local CLI agent or API key">Clone PDF</button>
+        <button id="diffBtn" class="hidden" title="Compute visual similarity score vs reference PDF">Diff</button>
+        <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
+        <button id="removeRefBtn" class="hidden accent-coral" title="Remove staged reference PDF">✕ Ref</button>
 
-        <div class="toolbar-group">
-          <button id="agentsBtn" title="Install MCP configs and launch local coding agents">Agents &amp; MCP</button>
-          <button id="warmupBtn" title="Pre-cache common .sty packages once for ~0.5s compiles">Cache .sty</button>
-          <button id="themeBtn" class="ghost" title="Toggle Paper (light) / Ink (dark) theme" aria-label="Toggle color theme">Ink</button>
-          <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">
-            Compile <span class="kbd">⌘S</span>
-          </button>
-        </div>
+        <button id="agentsBtn" class="accent-lime" title="Install MCP configs and launch local coding agents">Agents</button>
+        <button id="warmupBtn" title="Pre-cache common .sty packages once for ~0.5s compiles">Cache .sty</button>
+        <button id="themeBtn" title="Toggle Cream / Dark Neo-Brutalist theme">Dark</button>
+        <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">
+          Compile <span class="kbd">⌘S</span>
+        </button>
       </div>
     </header>
 
     <main>
       <aside class="files" aria-label="Project files">
-        <div class="pane-title">
-          <span>Manuscript</span>
-          <span class="pane-title-meta" id="engineBadge">auto</span>
+        <div class="pane-head">
+          <span>Files</span>
+          <span class="engine-tag" id="engineBadge">auto</span>
         </div>
         <div class="file-list" id="fileList"></div>
       </aside>
 
       <section class="editor-pane" aria-label="LaTeX editor">
-        <div class="pane-title">
-          <span id="activeFileLabel" style="font-family:var(--font-mono);text-transform:none;letter-spacing:0;color:var(--ink);font-size:12px;">main.tex</span>
-          <span class="pane-title-meta" id="dirtyLabel">saved</span>
+        <div class="pane-head">
+          <span id="activeFileLabel" style="font-family:var(--font-code);text-transform:none;letter-spacing:0;font-size:12px;">main.tex</span>
+          <span id="dirtyLabel" style="font-size:10px;">saved</span>
         </div>
         <div class="editor-wrap">
           <div class="gutter" id="gutter" aria-hidden="true">1</div>
@@ -891,16 +881,16 @@
       </section>
 
       <section class="preview-pane" aria-label="Compiled PDF preview">
-        <div class="pane-title">
+        <div class="pane-head">
           <span>Proof Preview</span>
           <div class="preview-controls">
-            <span id="diffScoreBadge" class="status-chip hidden" style="padding:2px 8px;font-size:11px;"></span>
-            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:5px;color:var(--ink-2);font-size:11px;">
+            <span id="diffScoreBadge" class="sticker hidden" style="padding:1px 7px;font-size:10px;"></span>
+            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:5px;font-size:10.5px;">
               Opacity
-              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:72px;accent-color:var(--accent);" />
+              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:68px;accent-color:var(--coral);" />
             </label>
-            <button id="modeBtn" class="hidden" style="padding:2px 7px;font-size:11px;">Overlay</button>
-            <button id="widePreviewBtn" class="ghost" style="padding:2px 7px;font-size:11px;" title="Expand PDF preview">Expand</button>
+            <button id="modeBtn" class="hidden" style="padding:2px 8px;font-size:10.5px;">Overlay</button>
+            <button id="widePreviewBtn" style="padding:2px 8px;font-size:10.5px;" title="Expand PDF preview">Expand</button>
           </div>
         </div>
         <div class="preview-body" id="previewBody">
@@ -918,12 +908,12 @@
             <button id="pdfZoomInBtn" title="Zoom in">+</button>
             <button id="pdfFitBtn" title="Fit page width">Fit</button>
             <span class="dock-sep"></span>
-            <a id="pdfDownloadBtn" href="/api/pdf" download="main.pdf" style="text-decoration:none;color:var(--ink-2);padding:3px 7px;border-radius:999px;font-size:12px;font-weight:500;" title="Download PDF">PDF ↓</a>
+            <a id="pdfDownloadBtn" href="/api/pdf" download="main.pdf" style="text-decoration:none;color:var(--ink);padding:3px 8px;border-radius:999px;font-size:11.5px;" title="Download PDF">PDF ↓</a>
           </div>
           <div class="empty-state hidden" id="emptyPdf">
             <div class="empty-card">
-              <h4>Ready to typeset</h4>
-              <p>Press <code>Ctrl+S</code> or click <strong>Compile</strong> to generate your proof. If no engine is installed yet, run <code>open-latex setup</code> in your terminal.</p>
+              <h4>READY TO TYPESET.</h4>
+              <p>Press <code>Ctrl+S</code> or hit <strong>Compile</strong> to generate your proof. No engine yet? Run <code>open-latex setup</code> in your terminal.</p>
             </div>
           </div>
         </div>
@@ -937,7 +927,7 @@
           <button class="tab" id="tabSnaps" role="tab">Snapshots (0)</button>
           <button class="tab" id="tabTerm" role="tab">Terminal / Agent</button>
         </div>
-        <button id="diagToggle" class="ghost" style="padding:3px 8px;font-size:11px;">Collapse</button>
+        <button id="diagToggle" style="padding:3px 9px;font-size:10.5px;">Collapse</button>
       </div>
       <div class="panel-body" id="diagList">
         <div style="color:var(--ink-2);padding:4px 0;">Ready.</div>
@@ -956,9 +946,9 @@
             <option value="opencode">OpenCode (opencode)</option>
             <option value="aider">Aider (aider)</option>
           </select>
-          <button id="termConnectBtn" class="primary" style="padding:4px 10px;font-size:11.5px;">Start Session</button>
-          <button id="termKillBtn" style="padding:4px 10px;font-size:11.5px;">Stop</button>
-          <span id="termStatus" style="color:var(--ink-3);font-size:11.5px;margin-left:6px;">disconnected</span>
+          <button id="termConnectBtn" class="primary" style="padding:4px 11px;font-size:11.5px;">Start</button>
+          <button id="termKillBtn" class="accent-coral" style="padding:4px 11px;font-size:11.5px;">Stop</button>
+          <span id="termStatus" style="color:var(--ink-3);font-family:var(--font-mono-ui);font-size:10.5px;margin-left:6px;text-transform:uppercase;">disconnected</span>
         </div>
         <div id="termContainer"></div>
       </div>
@@ -966,24 +956,24 @@
   </div>
 
   <!-- Agents & MCP Dialog -->
-  <dialog id="agentsDialog" style="width:min(540px, 94vw);">
+  <dialog id="agentsDialog">
     <h3>Agents &amp; MCP</h3>
     <p class="dialog-sub">
-      Install the built-in <code>open-latex</code> MCP server into your coding agents with one click, or open an installed CLI agent directly inside this studio.
+      Install the built-in <code>open-latex</code> MCP server into your coding agents with one click, or launch an installed CLI agent right inside the bottom panel.
     </p>
 
     <div class="dialog-section-label">One-Click MCP Registration</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
       <button id="mcpInstallAllBtn" class="primary">Install for All</button>
       <button class="mcp-target-btn" data-target="claude">Claude Code</button>
       <button class="mcp-target-btn" data-target="cursor">Cursor</button>
       <button class="mcp-target-btn" data-target="antigravity">Antigravity</button>
     </div>
-    <div id="mcpInstallStatus" style="font-family:var(--font-mono);font-size:11px;color:var(--ok);margin-bottom:14px;white-space:pre-wrap;"></div>
+    <div id="mcpInstallStatus" style="font-family:var(--font-code);font-size:11px;color:var(--ok);margin-bottom:14px;white-space:pre-wrap;"></div>
 
-    <div style="border-top:1px solid var(--rule);padding-top:12px;">
+    <div style="border-top:2px solid var(--border);padding-top:12px;">
       <div class="dialog-section-label">Detected Local Coding Agents</div>
-      <div id="installedAgentsList" style="display:flex;flex-direction:column;gap:6px;">
+      <div id="installedAgentsList" style="display:flex;flex-direction:column;gap:8px;">
         <div style="color:var(--ink-2);font-size:12px;">Detecting…</div>
       </div>
     </div>
@@ -993,34 +983,56 @@
     </div>
   </dialog>
 
-  <!-- BYO Vision API Clone Dialog -->
+  <!-- Clone PDF Dialog: Local CLI Agent (Default, Zero API Key) + Optional API Key -->
   <dialog id="aiCloneDialog">
-    <h3>Clone PDF to LaTeX</h3>
+    <h3>Clone PDF → LaTeX</h3>
     <p class="dialog-sub">
-      Converts the staged reference PDF directly into <code>main.tex</code>. A snapshot of your current file is saved automatically before overwriting.
+      Recreate your staged reference PDF in <code>main.tex</code> using the local CLI coding agent subscription you already have — or optionally via API key.
     </p>
-    <label for="aiProvider">Provider</label>
-    <select id="aiProvider">
-      <option value="gemini">Google Gemini (gemini-2.5-flash / GEMINI_API_KEY)</option>
-      <option value="anthropic">Anthropic Claude (claude-sonnet-4 / ANTHROPIC_API_KEY)</option>
-      <option value="openai">OpenAI (gpt-4.1 / OPENAI_API_KEY)</option>
-    </select>
-    <label for="aiApiKey">API Key (optional override)</label>
-    <input type="password" id="aiApiKey" placeholder="Uses environment variable if blank" />
+
+    <div class="dialog-tabs">
+      <button id="cloneTabLocal" class="tab active" type="button">Local CLI Agent (Free / Existing Plan)</button>
+      <button id="cloneTabApi" class="tab" type="button">API Key (Optional)</button>
+    </div>
+
+    <div id="cloneLocalPane">
+      <label for="cloneLocalAgent">Installed CLI Agent</label>
+      <select id="cloneLocalAgent">
+        <option value="claude">Claude Code (claude)</option>
+        <option value="agy">Antigravity CLI (agy)</option>
+        <option value="codex">OpenAI Codex CLI (codex)</option>
+        <option value="gemini">Gemini CLI (gemini)</option>
+        <option value="opencode">OpenCode (opencode)</option>
+        <option value="aider">Aider (aider)</option>
+      </select>
+      <label for="cloneLocalPrompt">Prompt sent to agent</label>
+      <textarea id="cloneLocalPrompt">Read .open-latex/import/CLONE_PROMPT.md and inspect .open-latex/import/reference.pdf. Recreate its exact layout, margins, headings, tables, and mathematical equations in main.tex. Run `open-latex build --json` and fix any errors until ok is true.</textarea>
+    </div>
+
+    <div id="cloneApiPane" class="hidden">
+      <label for="aiProvider">Provider</label>
+      <select id="aiProvider">
+        <option value="gemini">Google Gemini (gemini-2.5-flash / GEMINI_API_KEY)</option>
+        <option value="anthropic">Anthropic Claude (claude-sonnet-4 / ANTHROPIC_API_KEY)</option>
+        <option value="openai">OpenAI (gpt-4.1 / OPENAI_API_KEY)</option>
+      </select>
+      <label for="aiApiKey">API Key (optional override)</label>
+      <input type="password" id="aiApiKey" placeholder="Uses environment variable if blank" />
+    </div>
+
     <div class="dialog-actions">
       <button id="aiCancelBtn">Cancel</button>
-      <button id="aiRunBtn" class="primary">Generate LaTeX</button>
+      <button id="aiRunBtn" class="primary">Clone with Agent</button>
     </div>
   </dialog>
 
   <script>
-    // Theme persistence (Paper light default / Ink dark option)
     const savedTheme = localStorage.getItem("open-latex-theme") || "light";
     function applyTheme(theme) {
       document.documentElement.dataset.theme = theme;
       localStorage.setItem("open-latex-theme", theme);
       const btn = document.getElementById("themeBtn");
-      if (btn) btn.textContent = theme === "light" ? "Ink" : "Paper";
+      if (btn) btn.textContent = theme === "light" ? "Dark" : "Cream";
     }
     applyTheme(savedTheme);
 
@@ -1065,6 +1077,7 @@
       lastSavedContent: "",
       hasRefPdf: false,
       compareMode: "off",
+      cloneMode: "local", // "local" | "api"
       autoTimer: null,
       acItems: [],
       acIndex: 0,
@@ -1087,7 +1100,7 @@
       t.textContent = msg;
       t.classList.add("show");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => t.classList.remove("show"), 2800);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2900);
     }
 
     function escapeHtml(s) {
@@ -1098,10 +1111,7 @@
       return src.split("\n").map((line) => {
         let commentIdx = -1;
         for (let i = 0; i < line.length; i++) {
-          if (line[i] === "%" && (i === 0 || line[i - 1] !== "\\")) {
-            commentIdx = i;
-            break;
-          }
+          if (line[i] === "%" && (i === 0 || line[i - 1] !== "\\")) { commentIdx = i; break; }
         }
         const codePart = commentIdx >= 0 ? line.slice(0, commentIdx) : line;
         const commentPart = commentIdx >= 0 ? line.slice(commentIdx) : "";
@@ -1213,28 +1223,28 @@
 
     function setDirty(flag) {
       state.dirty = flag;
-      el("dirtyLabel").textContent = flag ? "unsaved" : "saved";
-      el("dirtyLabel").style.color = flag ? "var(--warn)" : "var(--ink-3)";
+      el("dirtyLabel").textContent = flag ? "UNSAVED" : "saved";
+      el("dirtyLabel").style.color = flag ? "var(--coral)" : "var(--ink-3)";
     }
 
     function setCompileStatus(status, label) {
       el("compileDot").className = "dot " + (status || "");
       el("compileText").textContent = label;
+      el("compileBadge").className = "sticker " + (status || "");
     }
 
-    // Modern HiDPI PDF.js canvas viewer (Prism-style full-width paper sheets, iframe fallback when offline)
+    // Modern HiDPI PDF.js canvas viewer (full-width Fit mode, iframe fallback when offline)
     const pdfState = {
       lib: null,
       failedCdn: false,
       doc: null,
       refDoc: null,
-      zoomMode: "fit", // "fit" | "manual"
+      zoomMode: "fit",
       scale: 1.0,
       pageCount: 0,
       currentPage: 1,
       lastUrl: null,
       refUrl: null,
-      renderObs: null,
     };
 
     async function ensurePdfJs() {
@@ -1254,10 +1264,9 @@
     async function renderPdfContainer(pdfDoc, container) {
       if (!pdfDoc) return;
       const prevScrollTop = container.scrollTop;
-      const availWidth = Math.max(260, container.clientWidth - 44);
+      const availWidth = Math.max(260, container.clientWidth - 48);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      // Compute scale for first page when in "fit" mode so pages fill the pane crisply
       const firstPage = await pdfDoc.getPage(1);
       const baseViewport = firstPage.getViewport({ scale: 1 });
       const scale = pdfState.zoomMode === "fit"
@@ -1309,7 +1318,6 @@
       el("emptyPdf").classList.add("hidden");
       const lib = await ensurePdfJs();
       if (!lib) {
-        // Offline fallback to built-in browser PDF viewer
         el("pdfPages").classList.add("hidden");
         el("pdfDock").classList.add("hidden");
         el("pdfFrame").classList.remove("hidden");
@@ -1332,18 +1340,13 @@
       const url = "/api/reference-pdf?t=" + Date.now();
       pdfState.refUrl = url;
       const lib = await ensurePdfJs();
-      if (!lib) {
-        el("refFrame").src = url;
-        return;
-      }
+      if (!lib) { el("refFrame").src = url; return; }
       try {
         const res = await fetch(url);
         if (!res.ok) return;
         const buf = await res.arrayBuffer();
         pdfState.refDoc = await lib.getDocument({ data: buf }).promise;
-        if (state.compareMode !== "off") {
-          await renderPdfContainer(pdfState.refDoc, el("refPages"));
-        }
+        if (state.compareMode !== "off") await renderPdfContainer(pdfState.refDoc, el("refPages"));
       } catch (_) {}
     }
 
@@ -1358,8 +1361,7 @@
     el("pdfPages").addEventListener("scroll", () => {
       const box = el("pdfPages");
       const mid = box.scrollTop + box.clientHeight * 0.35;
-      const sheets = box.querySelectorAll(".pdf-page-sheet");
-      for (const s of sheets) {
+      for (const s of box.querySelectorAll(".pdf-page-sheet")) {
         if (s.offsetTop <= mid && s.offsetTop + s.offsetHeight >= mid) {
           const p = Number(s.dataset.page) || 1;
           if (p !== pdfState.currentPage) {
@@ -1395,16 +1397,13 @@
       }, 60);
     };
 
-    // Re-fit PDF smoothly when window or pane resizes
     let _pdfResizeTimer = null;
     new ResizeObserver(() => {
       if (pdfState.zoomMode !== "fit" || !pdfState.doc) return;
       clearTimeout(_pdfResizeTimer);
       _pdfResizeTimer = setTimeout(() => {
         renderPdfContainer(pdfState.doc, el("pdfPages"));
-        if (pdfState.refDoc && state.compareMode !== "off") {
-          renderPdfContainer(pdfState.refDoc, el("refPages"));
-        }
+        if (pdfState.refDoc && state.compareMode !== "off") renderPdfContainer(pdfState.refDoc, el("refPages"));
       }, 160);
     }).observe(el("pdfPages"));
 
@@ -1458,7 +1457,7 @@
         info.innerHTML = `<strong>${escapeHtml(s.path)}</strong> <span style="color:var(--ink-3)">${escapeHtml(s.reason)} · ${time} · ${s.size}B</span>`;
         const btn = document.createElement("button");
         btn.textContent = "Restore";
-        btn.style.padding = "2px 8px";
+        btn.style.padding = "2px 9px";
         btn.style.fontSize = "11px";
         btn.onclick = async () => {
           if (!confirm(`Restore ${s.path} from ${time}?`)) return;
@@ -1541,7 +1540,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: state.activeFile, content: editor.value, compile: true }),
       });
-      if (!res.ok) { setCompileStatus("err", "save error"); return; }
+      if (!res.ok) { setCompileStatus("err", "save err"); return; }
       state.lastSavedContent = editor.value;
       setDirty(false);
       const data = await res.json();
@@ -1551,7 +1550,7 @@
 
     function handleCompileResult(result) {
       if (result.ok) {
-        setCompileStatus("ok", `${result.duration_ms} ms`);
+        setCompileStatus("ok", `${result.duration_ms}ms`);
         refreshPdf();
       } else {
         setCompileStatus("err", "error");
@@ -1561,6 +1560,18 @@
 
     function setRefPdfControlsVisible(visible) {
       ["compareBtn", "aiCloneBtn", "diffBtn", "removeRefBtn"].forEach((id) => el(id).classList.toggle("hidden", !visible));
+    }
+
+    function clearRefPdfUI() {
+      state.hasRefPdf = false;
+      state.compareMode = "off";
+      pdfState.refDoc = null;
+      pdfState.refUrl = null;
+      el("refPages").innerHTML = "";
+      el("refFrame").removeAttribute("src");
+      el("diffScoreBadge").classList.add("hidden");
+      setRefPdfControlsVisible(false);
+      updateCompareUI();
     }
 
     function updateCompareUI() {
@@ -1606,8 +1617,17 @@
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
-      ws.onopen = () => { el("wsDot").className = "dot ok"; el("wsText").textContent = "watching"; };
-      ws.onclose = () => { el("wsDot").className = "dot err"; el("wsText").textContent = "reconnecting"; setTimeout(connectWs, 1500); };
+      ws.onopen = () => {
+        el("wsDot").className = "dot ok";
+        el("wsText").textContent = "live";
+        el("wsBadge").className = "sticker ok";
+      };
+      ws.onclose = () => {
+        el("wsDot").className = "dot err";
+        el("wsText").textContent = "offline";
+        el("wsBadge").className = "sticker err";
+        setTimeout(connectWs, 1500);
+      };
       ws.onmessage = async (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === "compile_started") {
@@ -1615,7 +1635,7 @@
           clearTimeout(window._slowCompileHint);
           window._slowCompileHint = setTimeout(() => {
             if (el("compileText").textContent.includes("typesetting")) {
-              setCompileStatus("busy", "downloading .sty…");
+              setCompileStatus("busy", "fetching .sty…");
             }
           }, 2500);
         } else if (msg.type === "compile_done") {
@@ -1633,17 +1653,9 @@
           state.hasRefPdf = true;
           setRefPdfControlsVisible(true);
           refreshRefPdf();
-          showToast("Reference PDF staged for cloning");
+          showToast("Reference PDF staged!");
         } else if (msg.type === "pdf_removed") {
-          state.hasRefPdf = false;
-          state.compareMode = "off";
-          pdfState.refDoc = null;
-          pdfState.refUrl = null;
-          el("refPages").innerHTML = "";
-          el("refFrame").removeAttribute("src");
-          el("diffScoreBadge").classList.add("hidden");
-          setRefPdfControlsVisible(false);
-          updateCompareUI();
+          clearRefPdfUI();
         }
       };
     }
@@ -1685,12 +1697,12 @@
     el("compileBtn").onclick = saveAndCompile;
     el("warmupBtn").onclick = async () => {
       setCompileStatus("busy", "caching .sty…");
-      showToast("Pre-caching common LaTeX packages (happens once)…");
+      showToast("Pre-caching common .sty packages…");
       const res = await fetch("/api/warmup", { method: "POST" });
       const result = await res.json();
       if (result.ok) {
         setCompileStatus("ok", "cached");
-        showToast(`Cached common .sty packages (${result.duration_ms} ms)`);
+        showToast(`Cached .sty packages (${result.duration_ms}ms)`);
       } else {
         setCompileStatus("err", "cache err");
         renderDiagnostics(result);
@@ -1718,7 +1730,7 @@
     el("tabSnaps").onclick = () => switchBottomTab("snaps");
     el("tabTerm").onclick = () => switchBottomTab("term");
 
-    // Embedded Terminal (xterm.js + FitAddon)
+    // Embedded Terminal (xterm.js + FitAddon) with optional auto-sent prompt
     let _term = null, _fitAddon = null, _termWs = null, _resizeObs = null;
     async function ensureXterm() {
       if (_term) return true;
@@ -1731,7 +1743,7 @@
           cursorBlink: true,
           fontSize: 13,
           fontFamily: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
-          theme: { background: "#141311", foreground: "#eeebe2", cursor: "#d95b48" },
+          theme: { background: "#11110f", foreground: "#f6f3e8", cursor: "#ffe14d" },
         });
         _fitAddon = new FitAddon();
         _term.loadAddon(_fitAddon);
@@ -1755,12 +1767,12 @@
         _resizeObs.observe(el("termContainer"));
         return true;
       } catch (_) {
-        el("termStatus").textContent = "Could not load xterm.js CDN (offline?)";
+        el("termStatus").textContent = "xterm.js CDN offline";
         return false;
       }
     }
 
-    async function startTerminalSession(agentOverride) {
+    async function startTerminalSession(agentOverride, initialPrompt) {
       switchBottomTab("term");
       if (agentOverride !== undefined) el("termAgentSelect").value = agentOverride;
       if (!(await ensureXterm())) return;
@@ -1771,6 +1783,7 @@
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const qs = new URLSearchParams({ cols: String(_term.cols || 100), rows: String(_term.rows || 24) });
       if (agent) qs.set("agent", agent);
+      if (initialPrompt) qs.set("prompt", initialPrompt);
       el("termStatus").textContent = "connecting…";
       _termWs = new WebSocket(`${proto}//${location.host}/ws/terminal?${qs.toString()}`);
       _termWs.binaryType = "arraybuffer";
@@ -1802,7 +1815,7 @@
         setRefPdfControlsVisible(true);
         await refreshRefPdf();
         updateCompareUI();
-        showToast("Staged! Click AI Clone or open a local agent.");
+        showToast("Staged! Click Clone PDF.");
       } else {
         showToast("PDF import failed");
       }
@@ -1817,7 +1830,7 @@
         const report = await res.json();
         badge.textContent = `${(report.similarity * 100).toFixed(1)}% match`;
         badge.classList.remove("hidden");
-        badge.style.color = report.similarity > 0.9 ? "var(--ok)" : "var(--warn)";
+        badge.className = "sticker " + (report.similarity > 0.9 ? "ok" : "busy");
         showToast(report.summary);
       } else {
         showToast((await res.text()).slice(0, 80));
@@ -1841,7 +1854,7 @@
         const row = document.createElement("div");
         row.className = "agent-row";
         const meta = document.createElement("div");
-        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--ink-3);font-size:11px;font-family:var(--font-mono);">${escapeHtml(a.binary)}</span>`;
+        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--ink-3);font-size:11px;font-family:var(--font-mono-ui);">${escapeHtml(a.binary)}</span>`;
         const btnWrap = document.createElement("div");
         btnWrap.style.cssText = "display:flex;gap:6px;";
         if (a.kind === "cli") {
@@ -1897,10 +1910,57 @@
       btn.onclick = () => installMcpTarget(btn.dataset.target);
     });
 
+    // Clone PDF modal — Local CLI Agent (default) vs Optional API Key
     const aiDialog = el("aiCloneDialog");
-    el("aiCloneBtn").onclick = () => aiDialog.showModal();
+    function setCloneTab(mode) {
+      state.cloneMode = mode;
+      el("cloneTabLocal").classList.toggle("active", mode === "local");
+      el("cloneTabApi").classList.toggle("active", mode === "api");
+      el("cloneLocalPane").classList.toggle("hidden", mode !== "local");
+      el("cloneApiPane").classList.toggle("hidden", mode !== "api");
+      el("aiRunBtn").textContent = mode === "local" ? "Clone with Agent" : "Generate via API";
+    }
+    el("cloneTabLocal").onclick = () => setCloneTab("local");
+    el("cloneTabApi").onclick = () => setCloneTab("api");
+
+    el("aiCloneBtn").onclick = async () => {
+      setCloneTab("local");
+      aiDialog.showModal();
+      // Auto-populate installed CLI agents so user picks only what they have
+      try {
+        const res = await fetch("/api/agents");
+        if (res.ok) {
+          const data = await res.json();
+          const cli = (data.installed || []).filter((a) => a.kind === "cli");
+          if (cli.length > 0) {
+            const sel = el("cloneLocalAgent");
+            sel.innerHTML = "";
+            for (const a of cli) {
+              const opt = document.createElement("option");
+              opt.value = a.id;
+              opt.textContent = `${a.name} (${a.binary})`;
+              sel.appendChild(opt);
+            }
+          }
+        }
+      } catch (_) {}
+    };
     el("aiCancelBtn").onclick = () => aiDialog.close();
     el("aiRunBtn").onclick = async () => {
+      if (state.cloneMode === "local") {
+        const agent = el("cloneLocalAgent").value;
+        const prompt = el("cloneLocalPrompt").value.trim();
+        aiDialog.close();
+        // Ensure current main.tex is snapshotted before agent edits
+        await fetch("/api/file", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: state.activeFile, content: editor.value, compile: false }),
+        });
+        showToast(`Starting ${agent} to clone PDF…`);
+        startTerminalSession(agent, prompt);
+        return;
+      }
       const provider = el("aiProvider").value;
       const apiKey = el("aiApiKey").value.trim() || null;
       aiDialog.close();
@@ -1927,15 +1987,7 @@
     el("removeRefBtn").onclick = async () => {
       const res = await fetch("/api/import-pdf", { method: "DELETE" });
       if (res.ok) {
-        state.hasRefPdf = false;
-        state.compareMode = "off";
-        pdfState.refDoc = null;
-        pdfState.refUrl = null;
-        el("refPages").innerHTML = "";
-        el("refFrame").removeAttribute("src");
-        el("diffScoreBadge").classList.add("hidden");
-        setRefPdfControlsVisible(false);
-        updateCompareUI();
+        clearRefPdfUI();
         showToast("Removed reference PDF");
       }
     };

@@ -20,6 +20,7 @@ pub async fn handle_terminal_ws(
     socket: WebSocket,
     project_root: PathBuf,
     agent_id: Option<String>,
+    initial_prompt: Option<String>,
     initial_cols: u16,
     initial_rows: u16,
 ) {
@@ -97,14 +98,31 @@ pub async fn handle_terminal_ws(
         let _ = ws_sender.close().await;
     });
 
+    // If an initial prompt was requested (e.g. "Clone with Local Agent"), send it once
+    // the PTY shell/agent has had a brief moment to initialize.
+    let writer = std::sync::Arc::new(std::sync::Mutex::new(writer));
+    if let Some(prompt) = initial_prompt.filter(|p| !p.trim().is_empty()) {
+        let w = writer.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+            if let Ok(mut guard) = w.lock() {
+                let _ = guard.write_all(prompt.as_bytes());
+                let _ = guard.write_all(b"\r");
+                let _ = guard.flush();
+            }
+        });
+    }
+
     // Forward WebSocket input / resize JSON -> PTY writer / resize
     while let Some(Ok(msg)) = ws_receiver.next().await {
         match msg {
             Message::Binary(bytes) => {
-                if writer.write_all(&bytes).is_err() {
-                    break;
+                if let Ok(mut guard) = writer.lock() {
+                    if guard.write_all(&bytes).is_err() {
+                        break;
+                    }
+                    let _ = guard.flush();
                 }
-                let _ = writer.flush();
             }
             Message::Text(text) => {
                 let s = text.as_str();
@@ -121,10 +139,12 @@ pub async fn handle_terminal_ws(
                         }
                     }
                 }
-                if writer.write_all(s.as_bytes()).is_err() {
-                    break;
+                if let Ok(mut guard) = writer.lock() {
+                    if guard.write_all(s.as_bytes()).is_err() {
+                        break;
+                    }
+                    let _ = guard.flush();
                 }
-                let _ = writer.flush();
             }
             Message::Close(_) => break,
             _ => {}

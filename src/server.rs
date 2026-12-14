@@ -541,6 +541,7 @@ async fn api_agents_launch(
 #[derive(Debug, Deserialize)]
 struct TerminalQuery {
     agent: Option<String>,
+    prompt: Option<String>,
     #[serde(default = "default_cols")]
     cols: u16,
     #[serde(default = "default_rows")]
@@ -562,7 +563,7 @@ async fn ws_terminal_handler(
 ) -> Response {
     let root = state.root.clone();
     ws.on_upgrade(move |socket| {
-        terminal::handle_terminal_ws(socket, root, q.agent, q.cols, q.rows)
+        terminal::handle_terminal_ws(socket, root, q.agent, q.prompt, q.cols, q.rows)
     })
 }
 
