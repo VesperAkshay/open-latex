@@ -4,88 +4,72 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
-  <title>OPEN·LATEX — Brutalist Typesetting Studio</title>
-  <!-- Poster Risograph typography: Archivo Black / Bowlby One (chunky display), Space Grotesk (UI), Space Mono (stickers), JetBrains Mono (code) -->
+  <title>OPEN-LATEX</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bowlby+One&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=JetBrains+Mono:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" />
   <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <!-- xterm.js for embedded interactive coding-agent terminal -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
   <style>
-    /* Risograph Poster Palette — Royal Cobalt Blue + Hot Pink + Poster Green + Die-Cut White Stickers */
+    /* Inspired directly by rozebunker.nl:
+       - Thick #000 viewport frame & sharp 0px corners (except explicit round badges)
+       - White tiled graph-paper background (#fff + crisp black grid)
+       - Flat brand accents: Lemon #feef32, Coral #ff6641, Royal Blue #324cdf, Sky #9cc6ea
+       - Hard offset black shadows (5px 5px 0 #000) & uppercase tracked grotesque type */
     :root,
     html[data-theme="light"] {
       color-scheme: light;
-      --bg: #1442b8;
-      --surface: #1138a0;
+      --black: #000000;
+      --white: #ffffff;
+      --yellow: #feef32;
+      --coral: #ff6641;
+      --royal: #324cdf;
+      --sky: #9cc6ea;
+      --grid-line: rgba(0, 0, 0, 0.14);
+      --bg: #ffffff;
       --sheet: #ffffff;
-      --well: #1442b8;
-      --dot-color: rgba(255, 255, 255, 0.16);
-      --ink: #0f172a;
-      --ink-on-blue: #ffffff;
-      --ink-2: #334155;
-      --ink-3: #64748b;
-      --border: #0d0d0d;
-      --rule-soft: #e2e8f0;
-      --yellow: #22c55e;   /* Poster Green primary action */
-      --lime: #22c55e;     /* Poster Green */
-      --coral: #ff4d8d;    /* Hot Poster Pink */
-      --sky: #ffffff;      /* Die-cut White */
-      --lilac: #ff7eb0;
-      --shadow-xs: 2px 2px 0 #0d0d0d;
-      --shadow-sm: 3px 3px 0 #0d0d0d;
-      --shadow-md: 5px 5px 0 #0d0d0d;
-      --shadow-lg: 8px 8px 0 #0d0d0d;
-      --ok: #15803d;
-      --warn: #b45309;
-      --err: #e11d48;
-      --tok-cmd: #1442b8;
-      --tok-env: #e11d74;
-      --tok-math: #16a34a;
-      --tok-brace: #0f766e;
-      --tok-comment: #64748b;
-      --font-display: "Bowlby One", "Archivo Black", system-ui, sans-serif;
-      --font-ui: "Space Grotesk", system-ui, sans-serif;
+      --ink: #000000;
+      --ink-2: #333333;
+      --ink-3: #666666;
+      --frame: #000000;
+      --shadow-sm: 3px 3px 0 #000000;
+      --shadow-md: 5px 5px 0 #000000;
+      --shadow-lg: 8px 8px 0 #000000;
+      --tok-cmd: #324cdf;
+      --tok-env: #d94624;
+      --tok-math: #147a3e;
+      --tok-brace: #000000;
+      --tok-comment: #6f6f6f;
+      --font-ui: "Bricolage Grotesque", system-ui, sans-serif;
       --font-mono-ui: "Space Mono", ui-monospace, monospace;
       --font-code: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
     }
 
     html[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #0b1e56;
-      --surface: #091742;
-      --sheet: #101522;
-      --well: #0b1e56;
-      --dot-color: rgba(255, 255, 255, 0.1);
-      --ink: #f8fafc;
-      --ink-on-blue: #ffffff;
-      --ink-2: #cbd5e1;
-      --ink-3: #94a3b8;
-      --border: #ffffff;
-      --rule-soft: #1e293b;
-      --yellow: #22c55e;
-      --lime: #22c55e;
-      --coral: #ff4d8d;
-      --sky: #1e293b;
-      --lilac: #ff7eb0;
-      --shadow-xs: 2px 2px 0 #000000;
-      --shadow-sm: 3px 3px 0 #000000;
-      --shadow-md: 5px 5px 0 #000000;
-      --shadow-lg: 8px 8px 0 #000000;
-      --ok: #4ade80;
-      --warn: #facc15;
-      --err: #ff4d8d;
-      --tok-cmd: #60a5fa;
-      --tok-env: #ff7eb0;
-      --tok-math: #4ade80;
-      --tok-brace: #5eead4;
-      --tok-comment: #94a3b8;
+      --grid-line: rgba(255, 255, 255, 0.12);
+      --bg: #111111;
+      --sheet: #171717;
+      --ink: #ffffff;
+      --ink-2: #d4d4d4;
+      --ink-3: #9a9a9a;
+      --frame: #ffffff;
+      --shadow-sm: 3px 3px 0 #feef32;
+      --shadow-md: 5px 5px 0 #feef32;
+      --shadow-lg: 8px 8px 0 #324cdf;
+      --tok-cmd: #9cc6ea;
+      --tok-env: #ff6641;
+      --tok-math: #feef32;
+      --tok-brace: #ffffff;
+      --tok-comment: #8c8c8c;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
+    ::selection { background: #000000; color: #feef32; }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -94,7 +78,7 @@
       color: var(--ink);
       font-family: var(--font-ui);
       font-size: 13px;
-      line-height: 1.4;
+      line-height: 1.25;
       overflow: hidden;
     }
 
@@ -102,33 +86,36 @@
     select:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
-      outline: 3px solid var(--sky);
+      outline: 3px solid var(--royal);
       outline-offset: 2px;
     }
 
+    /* Thick outer viewport frame — Roze Bunker signature */
     .app {
       display: grid;
       grid-template-rows: 58px 1fr 188px;
       height: 100vh;
+      border: 8px solid var(--frame);
+      background: var(--bg);
     }
     .app.diag-collapsed {
       grid-template-rows: 58px 1fr 40px;
     }
     .app.term-expanded {
-      grid-template-rows: 58px 1fr 360px;
+      grid-template-rows: 58px 1fr 356px;
     }
 
-    /* Header — Bold Poster Bar with asymmetric stickers */
+    /* Top Bar — sharp white strip with heavy black bottom border */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 14px;
-      background: var(--bg);
-      border-bottom: 3px solid #0d0d0d;
+      padding: 0 12px;
+      background: var(--sheet);
+      border-bottom: 4px solid var(--frame);
       gap: 10px;
       min-width: 0;
-      z-index: 5;
+      z-index: 10;
     }
     .brand {
       display: flex;
@@ -136,87 +123,96 @@
       gap: 10px;
       min-width: 0;
     }
-    .logo-stamp {
-      padding: 2px 10px 1px;
-      background: transparent;
-      color: #ff4d8d;
-      border: 0;
-      box-shadow: none;
-      font-family: var(--font-display);
-      font-size: 22px;
-      font-weight: 400;
-      letter-spacing: -0.03em;
-      text-shadow: 3px 3px 0 #0d0d0d;
-      transform: rotate(-1.5deg);
+    /* Explicit circular lemon emblem (the one round sticker breaking sharp 0px geometry) */
+    .logo-seal {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--yellow);
+      border: 3px solid var(--black);
+      color: var(--black);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: -0.05em;
       flex-shrink: 0;
-      user-select: none;
-      line-height: 1;
+      box-shadow: 2px 2px 0 var(--black);
     }
-    .project-pill {
-      padding: 3px 10px;
-      border: 2.5px solid #ffffff;
-      border-radius: 999px;
-      background: #0d0d0d;
+    .brand-title {
+      font-size: 20px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .project-tag {
+      padding: 3px 8px;
+      border: 2px solid var(--frame);
+      background: var(--sheet);
+      color: var(--ink);
       font-family: var(--font-mono-ui);
       font-size: 10.5px;
       font-weight: 700;
-      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      max-width: 160px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 170px;
-      transform: rotate(0.8deg);
     }
 
     .toolbar {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       flex-shrink: 0;
     }
-    .sticker {
+    .status-box {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 4px 9px;
-      border: 2px solid var(--border);
-      border-radius: 999px;
-      font-family: var(--font-mono-ui);
-      font-size: 10.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
+      padding: 4px 8px;
+      border: 2px solid var(--frame);
       background: var(--sheet);
       color: var(--ink);
+      font-family: var(--font-mono-ui);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
       white-space: nowrap;
     }
-    .sticker.ok { background: var(--lime); color: #0d0d0d; transform: rotate(1deg); }
-    .sticker.busy { background: var(--yellow); color: #0d0d0d; transform: rotate(-1deg); }
-    .sticker.err { background: var(--coral); color: #fff; transform: rotate(1.2deg); }
+    .status-box.ok { background: var(--yellow); color: var(--black); border-color: var(--black); }
+    .status-box.busy { background: var(--sky); color: var(--black); border-color: var(--black); }
+    .status-box.err { background: var(--coral); color: var(--white); border-color: var(--black); }
     .dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      border: 1.5px solid #0d0d0d;
-      background: #fff;
+      border: 1.5px solid var(--black);
+      background: var(--white);
       flex-shrink: 0;
     }
-    .dot.ok { background: #16a34a; }
-    .dot.err { background: #dc2626; }
-    .dot.busy { background: #f59e0b; }
+    .dot.ok { background: #000000; }
+    .dot.err { background: #ffffff; }
+    .dot.busy { background: var(--royal); }
 
-    /* Die-cut White Sticker Buttons on Royal Cobalt Poster Ground */
+    /* Brutalist Sharp 0px Buttons with Hard Offset Shadows */
     button {
       font-family: var(--font-ui);
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      color: #0d0d0d;
-      background: #ffffff;
-      border: 2.5px solid #0d0d0d;
-      border-radius: 10px 3px 10px 3px;
-      padding: 5px 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--black);
+      background: var(--white);
+      border: 3px solid var(--black);
+      border-radius: 0px;
+      padding: 6px 10px;
       cursor: pointer;
-      box-shadow: 3px 3px 0 #0d0d0d;
+      box-shadow: 3px 3px 0 var(--black);
       transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
       white-space: nowrap;
       display: inline-flex;
@@ -224,92 +220,102 @@
       gap: 5px;
     }
     button:hover {
+      background: var(--sky);
       transform: translate(-1px, -1px);
-      box-shadow: 4px 4px 0 #0d0d0d;
+      box-shadow: 4px 4px 0 var(--black);
     }
     button:active {
-      transform: translate(2px, 2px);
-      box-shadow: 0 0 0 #0d0d0d;
+      transform: translate(3px, 3px);
+      box-shadow: 0 0 0 var(--black);
     }
     button.primary {
-      background: #22c55e;
-      color: #0d0d0d;
-      border-color: #ffffff;
-      box-shadow: 3px 3px 0 #0d0d0d;
-      border-radius: 999px;
-      padding: 5px 14px;
+      background: var(--yellow);
+      color: var(--black);
     }
-    button.accent-sky {
-      background: #ff4d8d;
-      color: #ffffff;
-      border-color: #ffffff;
+    button.primary:hover {
+      background: var(--yellow);
     }
-    button.accent-coral {
-      background: #ff4d8d;
-      color: #ffffff;
-      border-radius: 999px;
+    button.royal {
+      background: var(--royal);
+      color: var(--white);
     }
-    button.accent-lime {
-      background: #ff4d8d;
-      color: #ffffff;
-      border-color: #0d0d0d;
-      transform: rotate(-1deg);
+    button.royal:hover {
+      background: #233bc7;
+      color: var(--white);
+    }
+    button.coral {
+      background: var(--coral);
+      color: var(--white);
     }
     button.active {
-      background: #22c55e;
-      color: #0d0d0d;
+      background: var(--yellow);
+      color: var(--black);
     }
     .kbd {
       font-family: var(--font-mono-ui);
-      font-size: 9.5px;
+      font-size: 9px;
       padding: 1px 4px;
-      border: 1.5px solid #0d0d0d;
-      border-radius: 3px;
-      background: #fff;
-      color: #0d0d0d;
+      border: 1.5px solid var(--black);
+      background: var(--white);
+      color: var(--black);
     }
 
-    /* Main Split Workspace — asymmetric ratios */
+    /* Main Split Workspace */
     main {
       display: grid;
-      grid-template-columns: 192px 0.96fr 1.24fr;
+      grid-template-columns: 44px 180px 0.96fr 1.24fr;
       min-height: 0;
     }
+    .app.files-collapsed main {
+      grid-template-columns: 44px 0px 1fr 1.25fr;
+    }
+    .app.files-collapsed aside.files {
+      overflow: hidden;
+      border-right: 0;
+    }
     .app.preview-wide main {
-      grid-template-columns: 0px 0.72fr 1.28fr;
+      grid-template-columns: 44px 0px 0.72fr 1.28fr;
     }
     .app.preview-wide aside.files {
       overflow: hidden;
       border-right: 0;
     }
 
-    /* Files Rail — Cobalt Poster Strip with Vertical Pink Wordmark */
+    /* Iconic Vertical Upright Rail (like Roze Bunker's MENU strip) */
+    .vertical-rail {
+      background: var(--sheet);
+      border-right: 4px solid var(--frame);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      text-transform: uppercase;
+      transition: background 0.12s;
+    }
+    .vertical-rail:hover {
+      background: var(--yellow);
+      color: var(--black);
+    }
+
+    /* Files Drawer */
     aside.files {
-      background: var(--surface);
-      border-right: 3px solid #0d0d0d;
+      background: var(--sheet);
+      border-right: 4px solid var(--frame);
       display: flex;
       flex-direction: column;
       min-height: 0;
-      position: relative;
-      overflow: hidden;
-    }
-    .vertical-poster-word {
-      pointer-events: none;
-      writing-mode: vertical-rl;
-      text-orientation: mixed;
-      font-family: var(--font-display);
-      font-size: 32px;
-      letter-spacing: -0.02em;
-      color: rgba(255, 77, 141, 0.24);
-      position: absolute;
-      right: -4px;
-      bottom: 8px;
-      user-select: none;
-      line-height: 1;
     }
     .pane-head {
       height: 36px;
-      padding: 0 12px;
+      padding: 0 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -317,37 +323,37 @@
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: #ffffff;
-      background: #0d0d0d;
-      border-bottom: 2.5px solid #0d0d0d;
+      letter-spacing: 1.5px;
+      color: var(--ink);
+      background: var(--sheet);
+      border-bottom: 3px solid var(--frame);
       flex-shrink: 0;
     }
     .engine-tag {
-      padding: 1px 7px;
-      background: #22c55e;
-      color: #0d0d0d;
-      border-radius: 999px;
-      font-size: 9.5px;
+      padding: 1px 6px;
+      background: var(--yellow);
+      color: var(--black);
+      border: 2px solid var(--black);
+      font-size: 9px;
+      letter-spacing: 1px;
     }
     .file-list {
       overflow-y: auto;
-      padding: 10px 8px;
+      padding: 8px;
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 7px;
-      position: relative;
-      z-index: 1;
+      gap: 6px;
     }
     .file-item {
-      padding: 7px 10px;
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      border-radius: 10px 3px 10px 3px;
+      padding: 7px 9px;
+      border: 2px solid var(--frame);
+      border-radius: 0px;
       cursor: pointer;
-      color: #ffffff;
+      color: var(--ink);
+      background: var(--sheet);
       font-family: var(--font-code);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 500;
       display: flex;
       align-items: center;
@@ -356,27 +362,26 @@
       transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s;
     }
     .file-item:hover {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: #ffffff;
+      background: var(--sky);
+      color: var(--black);
       transform: translate(-1px, -1px);
+      box-shadow: 3px 3px 0 var(--black);
     }
     .file-item.active {
-      background: #ffffff;
-      color: #0d0d0d;
-      border-color: #0d0d0d;
+      background: var(--yellow);
+      color: var(--black);
+      border-color: var(--black);
       font-weight: 700;
-      box-shadow: 3px 3px 0 #ff4d8d;
-      transform: rotate(-1deg);
+      box-shadow: 3px 3px 0 var(--black);
     }
     .agent-badge {
       font-size: 9px;
-      padding: 1px 5px;
-      border-radius: 999px;
-      background: var(--lime);
-      color: #0d0d0d;
-      border: 1.5px solid #0d0d0d;
+      padding: 1px 4px;
+      background: var(--royal);
+      color: var(--white);
       font-family: var(--font-mono-ui);
       font-weight: 700;
+      text-transform: uppercase;
     }
 
     /* Code Editor Pane */
@@ -385,7 +390,7 @@
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      border-right: 3px solid var(--border);
+      border-right: 4px solid var(--frame);
       position: relative;
       background: var(--sheet);
     }
@@ -397,15 +402,15 @@
       position: relative;
     }
     .gutter {
-      width: 48px;
-      padding: 14px 10px 14px 0;
+      width: 46px;
+      padding: 14px 8px 14px 0;
       text-align: right;
       font-family: var(--font-code);
       font-size: 12.5px;
-      line-height: 1.65;
+      line-height: 1.6;
       color: var(--ink-3);
-      background: var(--surface);
-      border-right: 2px solid var(--rule-soft);
+      background: var(--sheet);
+      border-right: 2px solid var(--frame);
       overflow: hidden;
       user-select: none;
       white-space: pre;
@@ -431,7 +436,7 @@
       resize: none;
       font-family: var(--font-code);
       font-size: 13px;
-      line-height: 1.65;
+      line-height: 1.6;
       tab-size: 2;
       white-space: pre;
       overflow: auto;
@@ -439,24 +444,24 @@
     }
     pre#highlight { pointer-events: none; color: var(--ink); z-index: 1; }
     textarea#editor { color: transparent; caret-color: var(--coral); z-index: 2; }
-    textarea#editor::selection { background: rgba(255, 225, 77, 0.45); }
+    textarea#editor::selection { background: #feef32; color: #000000; }
 
     .tok-cmd { color: var(--tok-cmd); font-weight: 600; }
     .tok-comment { color: var(--tok-comment); font-style: italic; }
-    .tok-math { color: var(--tok-math); font-weight: 500; }
-    .tok-brace { color: var(--tok-brace); }
+    .tok-math { color: var(--tok-math); font-weight: 600; }
+    .tok-brace { color: var(--tok-brace); font-weight: 600; }
     .tok-env { color: var(--tok-env); font-weight: 600; }
 
-    /* Instant Math Preview Ribbon */
+    /* Instant Math Preview Strip */
     .math-preview {
-      border-top: 2.5px solid var(--border);
-      background: var(--lime);
-      color: #0d0d0d;
-      padding: 7px 14px;
+      border-top: 3px solid var(--frame);
+      background: var(--sky);
+      color: var(--black);
+      padding: 7px 12px;
       display: flex;
       align-items: center;
-      gap: 12px;
-      min-height: 40px;
+      gap: 10px;
+      min-height: 38px;
       overflow-x: auto;
       flex-shrink: 0;
     }
@@ -465,10 +470,10 @@
       font-size: 10px;
       font-weight: 700;
       text-transform: uppercase;
+      letter-spacing: 1px;
       padding: 2px 6px;
-      background: #0d0d0d;
-      color: #fff;
-      border-radius: 999px;
+      background: var(--black);
+      color: var(--white);
       flex-shrink: 0;
     }
     #mathRender { font-size: 15px; white-space: nowrap; }
@@ -478,17 +483,15 @@
       position: absolute;
       z-index: 20;
       background: var(--sheet);
-      border: 2.5px solid var(--border);
-      border-radius: 12px 4px 12px 4px;
+      border: 3px solid var(--black);
       box-shadow: var(--shadow-md);
       min-width: 248px;
       max-height: 220px;
       overflow-y: auto;
-      padding: 5px;
+      padding: 4px;
     }
     .ac-item {
-      padding: 6px 9px;
-      border-radius: 6px;
+      padding: 6px 8px;
       cursor: pointer;
       display: flex;
       justify-content: space-between;
@@ -500,56 +503,50 @@
     }
     .ac-item.selected {
       background: var(--yellow);
-      color: #0d0d0d;
-      border: 1.5px solid #0d0d0d;
-      font-weight: 600;
+      color: var(--black);
+      font-weight: 700;
     }
-    .ac-hint {
-      color: var(--ink-3);
-      font-family: var(--font-ui);
-      font-size: 11px;
-    }
-    .ac-item.selected .ac-hint { color: #0d0d0d; }
+    .ac-hint { color: var(--ink-3); font-family: var(--font-ui); font-size: 11px; }
+    .ac-item.selected .ac-hint { color: var(--black); }
 
     .toast {
       position: absolute;
-      bottom: 50px;
+      bottom: 48px;
       right: 16px;
       z-index: 18;
-      background: #0d0d0d;
+      background: var(--black);
       color: var(--yellow);
-      border: 2px solid var(--yellow);
-      border-radius: 999px;
-      padding: 7px 15px;
+      border: 3px solid var(--yellow);
+      padding: 7px 14px;
       font-family: var(--font-mono-ui);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
-      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.25);
-      transform: rotate(-1deg);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.35);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.16s ease;
     }
     .toast.show { opacity: 1; }
 
-    /* Dot-Grid Drafting Well + Big Crisp PDF.js Sheets */
+    /* Square-Tile Graph-Paper Proof Well (Signature Roze Bunker Canvas!) */
     .preview-pane {
       display: flex;
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      background-color: var(--well);
-      background-image: radial-gradient(var(--dot-color) 1.3px, transparent 1.3px);
-      background-size: 18px 18px;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 42px 42px;
       position: relative;
     }
     .preview-controls {
       display: flex;
       align-items: center;
       gap: 6px;
-      text-transform: none;
-      letter-spacing: 0;
-      font-weight: 700;
     }
     .preview-body {
       position: relative;
@@ -571,19 +568,19 @@
     }
     .pdf-page-sheet {
       background: #ffffff;
-      border: 5px solid #ffffff;
-      border-radius: 4px;
-      box-shadow: 0 0 0 2.5px #0d0d0d, 10px 10px 0 #0d0d0d;
+      border: 4px solid #000000;
+      border-radius: 0px;
+      box-shadow: 8px 8px 0 #000000;
       overflow: hidden;
       flex-shrink: 0;
       line-height: 0;
     }
     .pdf-page-sheet canvas { display: block; }
-    .pdf-frame { width: 100%; height: 100%; border: 0; background: var(--well); }
+    .pdf-frame { width: 100%; height: 100%; border: 0; background: var(--bg); }
     .compare-side .pdf-scroll,
     .compare-side .pdf-frame {
       width: 50%;
-      border-right: 3px solid var(--border);
+      border-right: 4px solid var(--frame);
       padding-left: 12px;
       padding-right: 12px;
     }
@@ -595,23 +592,24 @@
       pointer-events: none;
     }
 
-    /* Tilted Pill Dock */
+    /* Sharp Floating Control Bar */
     .pdf-dock {
       position: absolute;
       bottom: 14px;
       left: 50%;
-      transform: translateX(-50%) rotate(-0.6deg);
+      transform: translateX(-50%);
       z-index: 12;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 5px 10px;
-      background: var(--sheet);
-      border: 2.5px solid var(--border);
-      border-radius: 999px;
-      box-shadow: var(--shadow-md);
+      gap: 2px;
+      padding: 4px 6px;
+      background: var(--white);
+      color: var(--black);
+      border: 3px solid var(--black);
+      border-radius: 0px;
+      box-shadow: 5px 5px 0 var(--black);
       font-family: var(--font-mono-ui);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
     }
     .pdf-dock button {
@@ -619,23 +617,22 @@
       background: transparent;
       box-shadow: none;
       padding: 3px 8px;
-      border-radius: 999px;
-      color: var(--ink);
+      color: var(--black);
       transform: none;
+      letter-spacing: 0.5px;
     }
     .pdf-dock button:hover {
       background: var(--yellow);
-      color: #0d0d0d;
       box-shadow: none;
       transform: none;
     }
     .pdf-dock .dock-sep {
       width: 2px;
       height: 16px;
-      background: var(--border);
+      background: var(--black);
       margin: 0 3px;
     }
-    .pdf-dock .dock-val { min-width: 46px; text-align: center; }
+    .pdf-dock .dock-val { min-width: 44px; text-align: center; }
 
     .empty-state {
       position: absolute;
@@ -645,36 +642,35 @@
       padding: 28px;
     }
     .empty-card {
-      background: var(--sheet);
-      border: 3px solid var(--border);
-      border-radius: 20px 4px 20px 4px;
-      box-shadow: var(--shadow-lg);
+      background: var(--royal);
+      color: var(--white);
+      border: 4px solid var(--black);
+      box-shadow: 8px 8px 0 var(--black);
       padding: 26px 30px;
       max-width: 360px;
-      transform: rotate(-1deg);
     }
     .empty-card h4 {
       margin: 0 0 8px;
-      font-family: var(--font-display);
       font-size: 22px;
       font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
     }
-    .empty-card p { margin: 0; font-size: 13px; color: var(--ink-2); }
+    .empty-card p { margin: 0; font-size: 13px; line-height: 1.45; }
     .empty-card code {
       font-family: var(--font-code);
       font-size: 11.5px;
       padding: 1px 5px;
-      border: 1.5px solid var(--border);
-      border-radius: 4px;
       background: var(--yellow);
-      color: #0d0d0d;
+      color: var(--black);
+      border: 1.5px solid var(--black);
     }
     .hidden { display: none !important; }
 
     /* Bottom Drawer */
     footer.bottom-panel {
-      background: var(--surface);
-      border-top: 3px solid var(--border);
+      background: var(--sheet);
+      border-top: 4px solid var(--frame);
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -685,28 +681,27 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 10px;
-      border-bottom: 2.5px solid var(--border);
+      border-bottom: 3px solid var(--frame);
       flex-shrink: 0;
     }
     .tabs { display: flex; gap: 6px; }
     .tab {
-      background: var(--sheet);
-      border: 2px solid var(--border);
-      border-radius: 999px;
+      background: var(--white);
+      color: var(--black);
+      border: 2px solid var(--black);
       box-shadow: none;
-      padding: 3px 12px;
+      padding: 4px 10px;
       font-family: var(--font-mono-ui);
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      color: var(--ink);
+      letter-spacing: 1.2px;
     }
-    .tab:hover { background: var(--well); transform: translate(-1px, -1px); box-shadow: var(--shadow-xs); }
+    .tab:hover { background: var(--sky); }
     .tab.active {
       background: var(--yellow);
-      color: #0d0d0d;
-      box-shadow: var(--shadow-xs);
-      transform: rotate(-1deg);
+      color: var(--black);
+      box-shadow: 2px 2px 0 var(--black);
     }
     .panel-body {
       overflow-y: auto;
@@ -719,7 +714,6 @@
     .diag-item,
     .snap-item {
       padding: 6px 9px;
-      border-radius: 6px;
       border: 1.5px solid transparent;
       display: flex;
       align-items: center;
@@ -729,75 +723,76 @@
     }
     .diag-item { justify-content: flex-start; cursor: pointer; }
     .diag-item:hover,
-    .snap-item:hover { background: var(--well); border-color: var(--border); }
-    .diag-sev-error { color: var(--err); font-weight: 700; }
-    .diag-sev-warning { color: var(--warn); font-weight: 700; }
+    .snap-item:hover { background: var(--yellow); color: var(--black); border-color: var(--black); }
+    .diag-sev-error { color: var(--coral); font-weight: 700; }
+    .diag-sev-warning { color: var(--royal); font-weight: 700; }
     .diag-log { color: var(--ink-2); white-space: pre-wrap; margin: 6px 0 0; font-size: 11.5px; }
 
-    #termPanel { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #11110f; }
+    #termPanel { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #000000; }
     .term-toolbar {
       display: flex;
       align-items: center;
       gap: 7px;
-      padding: 7px 12px;
-      background: var(--surface);
-      border-bottom: 2.5px solid var(--border);
+      padding: 6px 10px;
+      background: var(--sheet);
+      border-bottom: 3px solid var(--frame);
       flex-shrink: 0;
     }
     .term-toolbar select {
-      background: var(--sheet);
-      color: var(--ink);
-      border: 2px solid var(--border);
-      border-radius: 8px 3px 8px 3px;
-      padding: 4px 9px;
+      background: var(--white);
+      color: var(--black);
+      border: 2px solid var(--black);
+      border-radius: 0px;
+      padding: 4px 8px;
       font-family: var(--font-ui);
-      font-weight: 600;
-      font-size: 12px;
+      font-weight: 700;
+      font-size: 11.5px;
     }
-    #termContainer { flex: 1; min-height: 0; width: 100%; background: #11110f; padding: 5px 8px; }
+    #termContainer { flex: 1; min-height: 0; width: 100%; background: #000000; padding: 5px 8px; }
 
-    /* Neo-Brutalist Modals */
+    /* Royal Blue Signature Modals (like Roze Bunker's #324cdf modal!) */
     dialog {
-      background: var(--bg);
-      color: var(--ink);
-      border: 3px solid var(--border);
-      border-radius: 20px 6px 20px 6px;
-      padding: 22px 24px;
-      width: min(540px, 94vw);
-      box-shadow: var(--shadow-lg);
+      background: var(--royal);
+      color: var(--white);
+      border: 4px solid var(--black);
+      border-radius: 0px;
+      padding: 24px 26px;
+      width: min(560px, 94vw);
+      box-shadow: 10px 10px 0 var(--black);
     }
     dialog::backdrop {
-      background: rgba(13, 13, 13, 0.55);
-      backdrop-filter: blur(2px);
+      background: rgba(0, 0, 0, 0.72);
     }
     dialog h3 {
-      margin: 0 0 6px;
-      font-family: var(--font-display);
+      margin: 0 0 8px;
       font-size: 24px;
       font-weight: 800;
-      letter-spacing: -0.02em;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--white);
     }
     dialog label {
       display: block;
       margin: 12px 0 4px;
-      color: var(--ink);
+      color: var(--yellow);
       font-family: var(--font-mono-ui);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
+      letter-spacing: 1px;
     }
     dialog select,
     dialog input[type="password"],
     dialog textarea {
       width: 100%;
       padding: 8px 10px;
-      border-radius: 10px 3px 10px 3px;
-      background: var(--sheet);
-      color: var(--ink);
-      border: 2px solid var(--border);
+      border-radius: 0px;
+      background: var(--white);
+      color: var(--black);
+      border: 3px solid var(--black);
       font-family: var(--font-ui);
       font-size: 12.5px;
-      font-weight: 500;
+      font-weight: 600;
     }
     dialog textarea {
       font-family: var(--font-code);
@@ -805,38 +800,41 @@
       resize: vertical;
       min-height: 92px;
     }
-    .dialog-sub { color: var(--ink-2); font-size: 12.5px; margin: 0 0 14px; line-height: 1.45; }
+    .dialog-sub { color: rgba(255, 255, 255, 0.92); font-size: 12.5px; margin: 0 0 14px; line-height: 1.45; }
+    .dialog-sub code {
+      background: var(--yellow);
+      color: var(--black);
+      padding: 1px 4px;
+      font-family: var(--font-code);
+      font-size: 11.5px;
+    }
     .dialog-section-label {
       font-family: var(--font-mono-ui);
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--ink);
+      letter-spacing: 1.2px;
+      color: var(--yellow);
       margin-bottom: 8px;
     }
-    .dialog-tabs {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 12px;
-    }
+    .dialog-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
     .dialog-actions {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
       margin-top: 18px;
       padding-top: 14px;
-      border-top: 2px solid var(--border);
+      border-top: 3px solid var(--white);
     }
     .agent-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 9px 12px;
-      background: var(--sheet);
-      border: 2px solid var(--border);
-      border-radius: 12px 4px 12px 4px;
-      box-shadow: var(--shadow-xs);
+      background: var(--white);
+      color: var(--black);
+      border: 3px solid var(--black);
+      box-shadow: 4px 4px 0 var(--black);
     }
   </style>
 </head>
@@ -844,30 +842,31 @@
   <div class="app" id="app">
     <header>
       <div class="brand">
-        <div class="logo-stamp">OPEN·LaTeX</div>
-        <span class="project-pill" id="projectName">loading…</span>
+        <div class="logo-seal" aria-hidden="true">TeX</div>
+        <span class="brand-title">OPEN-LATEX</span>
+        <span class="project-tag" id="projectName">loading</span>
       </div>
 
       <div class="toolbar">
-        <span class="sticker" id="wsBadge" title="Live filesystem watcher">
+        <span class="status-box" id="wsBadge" title="Live filesystem watcher">
           <span class="dot" id="wsDot"></span>
           <span id="wsText">sync</span>
         </span>
-        <span class="sticker" id="compileBadge" title="Latest compile status">
+        <span class="status-box" id="compileBadge" title="Latest compile status">
           <span class="dot" id="compileDot"></span>
           <span id="compileText">idle</span>
         </span>
 
         <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
         <button id="importPdfBtn" title="Upload a reference PDF to clone">Import PDF</button>
-        <button id="aiCloneBtn" class="hidden accent-sky" title="Clone staged PDF using your local CLI agent or API key">Clone PDF</button>
+        <button id="aiCloneBtn" class="hidden royal" title="Clone staged PDF using your local CLI agent or API key">Clone PDF</button>
         <button id="diffBtn" class="hidden" title="Compute visual similarity score vs reference PDF">Diff</button>
         <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
-        <button id="removeRefBtn" class="hidden accent-coral" title="Remove staged reference PDF">✕ Ref</button>
+        <button id="removeRefBtn" class="hidden coral" title="Remove staged reference PDF">✕ Ref</button>
 
-        <button id="agentsBtn" class="accent-lime" title="Install MCP configs and launch local coding agents">Agents</button>
+        <button id="agentsBtn" class="royal" title="Install MCP configs and launch local coding agents">Agents</button>
         <button id="warmupBtn" title="Pre-cache common .sty packages once for ~0.5s compiles">Cache .sty</button>
-        <button id="themeBtn" title="Toggle Cream / Dark Neo-Brutalist theme">Dark</button>
+        <button id="themeBtn" title="Toggle Light / Dark theme">Dark</button>
         <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">
           Compile <span class="kbd">⌘S</span>
         </button>
@@ -875,19 +874,20 @@
     </header>
 
     <main>
+      <div class="vertical-rail" id="railToggle" title="Toggle Files panel">FILES</div>
+
       <aside class="files" aria-label="Project files">
         <div class="pane-head">
           <span>Files</span>
           <span class="engine-tag" id="engineBadge">auto</span>
         </div>
         <div class="file-list" id="fileList"></div>
-        <div class="vertical-poster-word" aria-hidden="true">OPEN-LATEX</div>
       </aside>
 
       <section class="editor-pane" aria-label="LaTeX editor">
         <div class="pane-head">
           <span id="activeFileLabel" style="font-family:var(--font-code);text-transform:none;letter-spacing:0;font-size:12px;">main.tex</span>
-          <span id="dirtyLabel" style="font-size:10px;">saved</span>
+          <span id="dirtyLabel" style="font-size:10px;">SAVED</span>
         </div>
         <div class="editor-wrap">
           <div class="gutter" id="gutter" aria-hidden="true">1</div>
@@ -906,15 +906,15 @@
 
       <section class="preview-pane" aria-label="Compiled PDF preview">
         <div class="pane-head">
-          <span>Proof Preview</span>
+          <span>Proof</span>
           <div class="preview-controls">
-            <span id="diffScoreBadge" class="sticker hidden" style="padding:1px 7px;font-size:10px;"></span>
-            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:5px;font-size:10.5px;">
+            <span id="diffScoreBadge" class="status-box hidden" style="padding:1px 7px;font-size:10px;"></span>
+            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:5px;font-size:10px;">
               Opacity
-              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:68px;accent-color:var(--coral);" />
+              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:68px;accent-color:#000;" />
             </label>
-            <button id="modeBtn" class="hidden" style="padding:2px 8px;font-size:10.5px;">Overlay</button>
-            <button id="widePreviewBtn" style="padding:2px 8px;font-size:10.5px;" title="Expand PDF preview">Expand</button>
+            <button id="modeBtn" class="hidden" style="padding:2px 8px;font-size:10px;">Overlay</button>
+            <button id="widePreviewBtn" style="padding:2px 8px;font-size:10px;" title="Expand PDF preview">Expand</button>
           </div>
         </div>
         <div class="preview-body" id="previewBody">
@@ -932,12 +932,12 @@
             <button id="pdfZoomInBtn" title="Zoom in">+</button>
             <button id="pdfFitBtn" title="Fit page width">Fit</button>
             <span class="dock-sep"></span>
-            <a id="pdfDownloadBtn" href="/api/pdf" download="main.pdf" style="text-decoration:none;color:var(--ink);padding:3px 8px;border-radius:999px;font-size:11.5px;" title="Download PDF">PDF ↓</a>
+            <a id="pdfDownloadBtn" href="/api/pdf" download="main.pdf" style="text-decoration:none;color:#000;padding:3px 8px;font-size:11px;" title="Download PDF">PDF ↓</a>
           </div>
           <div class="empty-state hidden" id="emptyPdf">
             <div class="empty-card">
-              <h4>READY TO TYPESET.</h4>
-              <p>Press <code>Ctrl+S</code> or hit <strong>Compile</strong> to generate your proof. No engine yet? Run <code>open-latex setup</code> in your terminal.</p>
+              <h4>READY TO TYPESET</h4>
+              <p>Press <code>Ctrl+S</code> or hit <strong>COMPILE</strong> to build your PDF. No engine yet? Run <code>open-latex setup</code>.</p>
             </div>
           </div>
         </div>
@@ -951,13 +951,13 @@
           <button class="tab" id="tabSnaps" role="tab">Snapshots (0)</button>
           <button class="tab" id="tabTerm" role="tab">Terminal / Agent</button>
         </div>
-        <button id="diagToggle" style="padding:3px 9px;font-size:10.5px;">Collapse</button>
+        <button id="diagToggle" style="padding:3px 9px;font-size:10px;">Collapse</button>
       </div>
       <div class="panel-body" id="diagList">
         <div style="color:var(--ink-2);padding:4px 0;">Ready.</div>
       </div>
       <div class="panel-body hidden" id="snapList">
-        <div style="color:var(--ink-2);padding:4px 0;">No snapshots yet. Saves and agent edits are backed up automatically.</div>
+        <div style="color:var(--ink-2);padding:4px 0;">No snapshots yet.</div>
       </div>
       <div class="panel-body hidden" id="termPanel">
         <div class="term-toolbar">
@@ -970,22 +970,21 @@
             <option value="opencode">OpenCode (opencode)</option>
             <option value="aider">Aider (aider)</option>
           </select>
-          <button id="termConnectBtn" class="primary" style="padding:4px 11px;font-size:11.5px;">Start</button>
-          <button id="termKillBtn" class="accent-coral" style="padding:4px 11px;font-size:11.5px;">Stop</button>
-          <span id="termStatus" style="color:var(--ink-3);font-family:var(--font-mono-ui);font-size:10.5px;margin-left:6px;text-transform:uppercase;">disconnected</span>
+          <button id="termConnectBtn" class="primary" style="padding:4px 10px;font-size:10.5px;">Start</button>
+          <button id="termKillBtn" class="coral" style="padding:4px 10px;font-size:10.5px;">Stop</button>
+          <span id="termStatus" style="color:var(--ink-3);font-family:var(--font-mono-ui);font-size:10px;margin-left:6px;text-transform:uppercase;">disconnected</span>
         </div>
         <div id="termContainer"></div>
       </div>
     </footer>
   </div>
 
-  <!-- Agents & MCP Dialog -->
+  <!-- Agents & MCP Modal (Royal Blue #324cdf) -->
   <dialog id="agentsDialog">
     <h3>Agents &amp; MCP</h3>
     <p class="dialog-sub">
       Install the built-in <code>open-latex</code> MCP server into your coding agents with one click, or launch an installed CLI agent right inside the bottom panel.
     </p>
-
     <div class="dialog-section-label">One-Click MCP Registration</div>
     <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
       <button id="mcpInstallAllBtn" class="primary">Install for All</button>
@@ -993,32 +992,28 @@
       <button class="mcp-target-btn" data-target="cursor">Cursor</button>
       <button class="mcp-target-btn" data-target="antigravity">Antigravity</button>
     </div>
-    <div id="mcpInstallStatus" style="font-family:var(--font-code);font-size:11px;color:var(--ok);margin-bottom:14px;white-space:pre-wrap;"></div>
-
-    <div style="border-top:2px solid var(--border);padding-top:12px;">
+    <div id="mcpInstallStatus" style="font-family:var(--font-code);font-size:11px;color:#feef32;margin-bottom:14px;white-space:pre-wrap;"></div>
+    <div style="border-top:3px solid #fff;padding-top:12px;">
       <div class="dialog-section-label">Detected Local Coding Agents</div>
       <div id="installedAgentsList" style="display:flex;flex-direction:column;gap:8px;">
-        <div style="color:var(--ink-2);font-size:12px;">Detecting…</div>
+        <div style="color:#fff;font-size:12px;">Detecting…</div>
       </div>
     </div>
-
     <div class="dialog-actions">
       <button id="agentsCloseBtn">Close</button>
     </div>
   </dialog>
 
-  <!-- Clone PDF Dialog: Local CLI Agent (Default, Zero API Key) + Optional API Key -->
+  <!-- Clone PDF Modal (Local CLI Agent default + optional API Key) -->
   <dialog id="aiCloneDialog">
     <h3>Clone PDF → LaTeX</h3>
     <p class="dialog-sub">
-      Recreate your staged reference PDF in <code>main.tex</code> using the local CLI coding agent subscription you already have — or optionally via API key.
+      Recreate your staged reference PDF in <code>main.tex</code> using the local CLI coding agent plan you already have — or optionally via API key.
     </p>
-
     <div class="dialog-tabs">
-      <button id="cloneTabLocal" class="tab active" type="button">Local CLI Agent (Free / Existing Plan)</button>
+      <button id="cloneTabLocal" class="tab active" type="button">Local CLI Agent</button>
       <button id="cloneTabApi" class="tab" type="button">API Key (Optional)</button>
     </div>
-
     <div id="cloneLocalPane">
       <label for="cloneLocalAgent">Installed CLI Agent</label>
       <select id="cloneLocalAgent">
@@ -1032,7 +1027,6 @@
       <label for="cloneLocalPrompt">Prompt sent to agent</label>
       <textarea id="cloneLocalPrompt">Read .open-latex/import/CLONE_PROMPT.md and inspect .open-latex/import/reference.pdf. Recreate its exact layout, margins, headings, tables, and mathematical equations in main.tex. Run `open-latex build --json` and fix any errors until ok is true.</textarea>
     </div>
-
     <div id="cloneApiPane" class="hidden">
       <label for="aiProvider">Provider</label>
       <select id="aiProvider">
@@ -1043,7 +1037,6 @@
       <label for="aiApiKey">API Key (optional override)</label>
       <input type="password" id="aiApiKey" placeholder="Uses environment variable if blank" />
     </div>
-
     <div class="dialog-actions">
       <button id="aiCancelBtn">Cancel</button>
       <button id="aiRunBtn" class="primary">Clone with Agent</button>
@@ -1056,7 +1049,7 @@
       document.documentElement.dataset.theme = theme;
       localStorage.setItem("open-latex-theme", theme);
       const btn = document.getElementById("themeBtn");
-      if (btn) btn.textContent = theme === "light" ? "Dark" : "Poster";
+      if (btn) btn.textContent = theme === "light" ? "Dark" : "Light";
     }
     applyTheme(savedTheme);
 
@@ -1101,7 +1094,7 @@
       lastSavedContent: "",
       hasRefPdf: false,
       compareMode: "off",
-      cloneMode: "local", // "local" | "api"
+      cloneMode: "local",
       autoTimer: null,
       acItems: [],
       acIndex: 0,
@@ -1117,6 +1110,12 @@
 
     el("themeBtn").onclick = () => {
       applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    };
+    el("railToggle").onclick = () => {
+      el("app").classList.toggle("files-collapsed");
+      setTimeout(() => {
+        if (pdfState.doc && pdfState.zoomMode === "fit") renderPdfContainer(pdfState.doc, el("pdfPages"));
+      }, 60);
     };
 
     function showToast(msg) {
@@ -1247,28 +1246,20 @@
 
     function setDirty(flag) {
       state.dirty = flag;
-      el("dirtyLabel").textContent = flag ? "UNSAVED" : "saved";
+      el("dirtyLabel").textContent = flag ? "UNSAVED" : "SAVED";
       el("dirtyLabel").style.color = flag ? "var(--coral)" : "var(--ink-3)";
     }
 
     function setCompileStatus(status, label) {
       el("compileDot").className = "dot " + (status || "");
       el("compileText").textContent = label;
-      el("compileBadge").className = "sticker " + (status || "");
+      el("compileBadge").className = "status-box " + (status || "");
     }
 
-    // Modern HiDPI PDF.js canvas viewer (full-width Fit mode, iframe fallback when offline)
+    // Modern HiDPI PDF.js canvas viewer
     const pdfState = {
-      lib: null,
-      failedCdn: false,
-      doc: null,
-      refDoc: null,
-      zoomMode: "fit",
-      scale: 1.0,
-      pageCount: 0,
-      currentPage: 1,
-      lastUrl: null,
-      refUrl: null,
+      lib: null, failedCdn: false, doc: null, refDoc: null,
+      zoomMode: "fit", scale: 1.0, pageCount: 0, currentPage: 1, lastUrl: null, refUrl: null,
     };
 
     async function ensurePdfJs() {
@@ -1307,7 +1298,6 @@
         sheet.dataset.page = String(num);
         sheet.style.width = `${Math.floor(vp.width)}px`;
         sheet.style.height = `${Math.floor(vp.height)}px`;
-
         const canvas = document.createElement("canvas");
         canvas.width = Math.floor(vp.width * dpr);
         canvas.height = Math.floor(vp.height * dpr);
@@ -1315,10 +1305,8 @@
         canvas.style.height = `${Math.floor(vp.height)}px`;
         sheet.appendChild(canvas);
         frag.appendChild(sheet);
-
-        const ctx = canvas.getContext("2d");
         await page.render({
-          canvasContext: ctx,
+          canvasContext: canvas.getContext("2d"),
           viewport: vp,
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
         }).promise;
@@ -1353,8 +1341,7 @@
       try {
         const res = await fetch(url);
         if (!res.ok) return;
-        const buf = await res.arrayBuffer();
-        const doc = await lib.getDocument({ data: buf }).promise;
+        const doc = await lib.getDocument({ data: await res.arrayBuffer() }).promise;
         pdfState.doc = doc;
         await renderPdfContainer(doc, el("pdfPages"));
       } catch (_) {}
@@ -1368,8 +1355,7 @@
       try {
         const res = await fetch(url);
         if (!res.ok) return;
-        const buf = await res.arrayBuffer();
-        pdfState.refDoc = await lib.getDocument({ data: buf }).promise;
+        pdfState.refDoc = await lib.getDocument({ data: await res.arrayBuffer() }).promise;
         if (state.compareMode !== "off") await renderPdfContainer(pdfState.refDoc, el("refPages"));
       } catch (_) {}
     }
@@ -1438,7 +1424,6 @@
       list.innerHTML = "";
       if (diags.length === 0) {
         const msg = document.createElement("div");
-        msg.style.color = result && result.ok ? "var(--ok)" : "var(--ink-2)";
         msg.style.padding = "4px 0";
         msg.textContent = result && result.ok
           ? `Typeset cleanly in ${result.duration_ms} ms (${result.engine}).`
@@ -1481,8 +1466,8 @@
         info.innerHTML = `<strong>${escapeHtml(s.path)}</strong> <span style="color:var(--ink-3)">${escapeHtml(s.reason)} · ${time} · ${s.size}B</span>`;
         const btn = document.createElement("button");
         btn.textContent = "Restore";
-        btn.style.padding = "2px 9px";
-        btn.style.fontSize = "11px";
+        btn.style.padding = "2px 8px";
+        btn.style.fontSize = "10px";
         btn.onclick = async () => {
           if (!confirm(`Restore ${s.path} from ${time}?`)) return;
           const r = await fetch("/api/snapshots/restore", {
@@ -1512,7 +1497,7 @@
       const res = await fetch("/api/info");
       const info = await res.json();
       el("projectName").textContent = info.project_name;
-      el("engineBadge").textContent = info.doctor.tectonic_path ? "tectonic" : (info.doctor.ready ? info.engine : "no engine");
+      el("engineBadge").textContent = info.doctor.tectonic_path ? "tectonic" : (info.doctor.ready ? info.engine : "none");
       if (info.main_tex) state.activeFile = info.main_tex;
       if (!info.doctor.ready) {
         el("emptyPdf").classList.remove("hidden");
@@ -1558,7 +1543,7 @@
     }
 
     async function saveAndCompile() {
-      setCompileStatus("busy", "typesetting…");
+      setCompileStatus("busy", "typesetting");
       const res = await fetch("/api/file", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1644,22 +1629,22 @@
       ws.onopen = () => {
         el("wsDot").className = "dot ok";
         el("wsText").textContent = "live";
-        el("wsBadge").className = "sticker ok";
+        el("wsBadge").className = "status-box ok";
       };
       ws.onclose = () => {
         el("wsDot").className = "dot err";
         el("wsText").textContent = "offline";
-        el("wsBadge").className = "sticker err";
+        el("wsBadge").className = "status-box err";
         setTimeout(connectWs, 1500);
       };
       ws.onmessage = async (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === "compile_started") {
-          setCompileStatus("busy", msg.warmup ? "caching .sty…" : "typesetting…");
+          setCompileStatus("busy", msg.warmup ? "caching .sty" : "typesetting");
           clearTimeout(window._slowCompileHint);
           window._slowCompileHint = setTimeout(() => {
             if (el("compileText").textContent.includes("typesetting")) {
-              setCompileStatus("busy", "fetching .sty…");
+              setCompileStatus("busy", "fetching .sty");
             }
           }, 2500);
         } else if (msg.type === "compile_done") {
@@ -1671,13 +1656,13 @@
           loadSnapshots();
           if (msg.files.includes(state.activeFile) && !state.dirty) {
             await openFile(state.activeFile, true);
-            showToast(`Updated ${state.activeFile} from disk`);
+            showToast(`Updated ${state.activeFile}`);
           }
         } else if (msg.type === "pdf_imported") {
           state.hasRefPdf = true;
           setRefPdfControlsVisible(true);
           refreshRefPdf();
-          showToast("Reference PDF staged!");
+          showToast("Reference PDF staged");
         } else if (msg.type === "pdf_removed") {
           clearRefPdfUI();
         }
@@ -1720,13 +1705,13 @@
 
     el("compileBtn").onclick = saveAndCompile;
     el("warmupBtn").onclick = async () => {
-      setCompileStatus("busy", "caching .sty…");
-      showToast("Pre-caching common .sty packages…");
+      setCompileStatus("busy", "caching .sty");
+      showToast("Caching common .sty packages");
       const res = await fetch("/api/warmup", { method: "POST" });
       const result = await res.json();
       if (result.ok) {
         setCompileStatus("ok", "cached");
-        showToast(`Cached .sty packages (${result.duration_ms}ms)`);
+        showToast(`Cached .sty (${result.duration_ms}ms)`);
       } else {
         setCompileStatus("err", "cache err");
         renderDiagnostics(result);
@@ -1754,7 +1739,7 @@
     el("tabSnaps").onclick = () => switchBottomTab("snaps");
     el("tabTerm").onclick = () => switchBottomTab("term");
 
-    // Embedded Terminal (xterm.js + FitAddon) with optional auto-sent prompt
+    // Embedded Terminal (xterm.js + FitAddon)
     let _term = null, _fitAddon = null, _termWs = null, _resizeObs = null;
     async function ensureXterm() {
       if (_term) return true;
@@ -1767,7 +1752,7 @@
           cursorBlink: true,
           fontSize: 13,
           fontFamily: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
-          theme: { background: "#11110f", foreground: "#f6f3e8", cursor: "#ffe14d" },
+          theme: { background: "#000000", foreground: "#ffffff", cursor: "#feef32" },
         });
         _fitAddon = new FitAddon();
         _term.loadAddon(_fitAddon);
@@ -1808,7 +1793,7 @@
       const qs = new URLSearchParams({ cols: String(_term.cols || 100), rows: String(_term.rows || 24) });
       if (agent) qs.set("agent", agent);
       if (initialPrompt) qs.set("prompt", initialPrompt);
-      el("termStatus").textContent = "connecting…";
+      el("termStatus").textContent = "connecting";
       _termWs = new WebSocket(`${proto}//${location.host}/ws/terminal?${qs.toString()}`);
       _termWs.binaryType = "arraybuffer";
       _termWs.onopen = () => {
@@ -1831,7 +1816,7 @@
       if (!file) return;
       const fd = new FormData();
       fd.append("file", file);
-      showToast("Importing reference PDF…");
+      showToast("Importing PDF");
       const res = await fetch("/api/import-pdf", { method: "POST", body: fd });
       if (res.ok) {
         state.hasRefPdf = true;
@@ -1839,7 +1824,7 @@
         setRefPdfControlsVisible(true);
         await refreshRefPdf();
         updateCompareUI();
-        showToast("Staged! Click Clone PDF.");
+        showToast("Staged — click Clone PDF");
       } else {
         showToast("PDF import failed");
       }
@@ -1847,14 +1832,14 @@
     };
 
     el("diffBtn").onclick = async () => {
-      showToast("Computing visual similarity…");
+      showToast("Computing diff");
       const res = await fetch("/api/diff?page=1");
       const badge = el("diffScoreBadge");
       if (res.ok) {
         const report = await res.json();
-        badge.textContent = `${(report.similarity * 100).toFixed(1)}% match`;
+        badge.textContent = `${(report.similarity * 100).toFixed(1)}%`;
         badge.classList.remove("hidden");
-        badge.className = "sticker " + (report.similarity > 0.9 ? "ok" : "busy");
+        badge.className = "status-box " + (report.similarity > 0.9 ? "ok" : "busy");
         showToast(report.summary);
       } else {
         showToast((await res.text()).slice(0, 80));
@@ -1864,33 +1849,33 @@
     const agentsDialog = el("agentsDialog");
     async function refreshAgentsDialog() {
       const list = el("installedAgentsList");
-      list.innerHTML = '<div style="color:var(--ink-2);font-size:12px;">Detecting…</div>';
+      list.innerHTML = '<div style="color:#fff;font-size:12px;">Detecting…</div>';
       el("mcpInstallStatus").textContent = "";
       const res = await fetch("/api/agents");
-      if (!res.ok) { list.innerHTML = '<div style="color:var(--err);font-size:12px;">Failed to load agents.</div>'; return; }
+      if (!res.ok) { list.innerHTML = '<div style="color:#feef32;font-size:12px;">Failed to load agents.</div>'; return; }
       const data = await res.json();
       list.innerHTML = "";
       if (!data.installed || data.installed.length === 0) {
-        list.innerHTML = '<div style="color:var(--ink-2);font-size:12px;">No known coding agents detected on PATH.</div>';
+        list.innerHTML = '<div style="color:#fff;font-size:12px;">No known coding agents detected on PATH.</div>';
         return;
       }
       for (const a of data.installed) {
         const row = document.createElement("div");
         row.className = "agent-row";
         const meta = document.createElement("div");
-        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--ink-3);font-size:11px;font-family:var(--font-mono-ui);">${escapeHtml(a.binary)}</span>`;
+        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:#555;font-size:11px;font-family:var(--font-mono-ui);">${escapeHtml(a.binary)}</span>`;
         const btnWrap = document.createElement("div");
         btnWrap.style.cssText = "display:flex;gap:6px;";
         if (a.kind === "cli") {
           const panelBtn = document.createElement("button");
-          panelBtn.textContent = "Open in Panel";
+          panelBtn.textContent = "In Panel";
           panelBtn.className = "primary";
           panelBtn.style.padding = "4px 10px";
           panelBtn.onclick = () => { agentsDialog.close(); startTerminalSession(a.id); };
           btnWrap.appendChild(panelBtn);
         }
         const openBtn = document.createElement("button");
-        openBtn.textContent = a.kind === "cli" ? "New Window" : "Open";
+        openBtn.textContent = a.kind === "cli" ? "Window" : "Open";
         openBtn.style.padding = "4px 10px";
         openBtn.onclick = async () => {
           const r = await fetch("/api/agents/launch", {
@@ -1909,8 +1894,7 @@
 
     async function installMcpTarget(target) {
       const statusEl = el("mcpInstallStatus");
-      statusEl.style.color = "var(--ink-2)";
-      statusEl.textContent = `Installing MCP config (${target})…`;
+      statusEl.textContent = `Installing MCP (${target})…`;
       const res = await fetch("/api/mcp-install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1918,11 +1902,9 @@
       });
       if (res.ok) {
         const data = await res.json();
-        statusEl.style.color = "var(--ok)";
         statusEl.textContent = "Installed:\n" + data.written.map((p) => "  " + p).join("\n");
-        showToast(`MCP installed for ${target}`);
+        showToast(`MCP installed (${target})`);
       } else {
-        statusEl.style.color = "var(--err)";
         statusEl.textContent = await res.text();
       }
     }
@@ -1934,7 +1916,6 @@
       btn.onclick = () => installMcpTarget(btn.dataset.target);
     });
 
-    // Clone PDF modal — Local CLI Agent (default) vs Optional API Key
     const aiDialog = el("aiCloneDialog");
     function setCloneTab(mode) {
       state.cloneMode = mode;
@@ -1950,7 +1931,6 @@
     el("aiCloneBtn").onclick = async () => {
       setCloneTab("local");
       aiDialog.showModal();
-      // Auto-populate installed CLI agents so user picks only what they have
       try {
         const res = await fetch("/api/agents");
         if (res.ok) {
@@ -1975,21 +1955,20 @@
         const agent = el("cloneLocalAgent").value;
         const prompt = el("cloneLocalPrompt").value.trim();
         aiDialog.close();
-        // Ensure current main.tex is snapshotted before agent edits
         await fetch("/api/file", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ path: state.activeFile, content: editor.value, compile: false }),
         });
-        showToast(`Starting ${agent} to clone PDF…`);
+        showToast(`Starting ${agent} to clone PDF`);
         startTerminalSession(agent, prompt);
         return;
       }
       const provider = el("aiProvider").value;
       const apiKey = el("aiApiKey").value.trim() || null;
       aiDialog.close();
-      showToast(`Cloning PDF via ${provider}…`);
-      setCompileStatus("busy", "cloning…");
+      showToast(`Cloning via ${provider}`);
+      setCompileStatus("busy", "cloning");
       const res = await fetch("/api/clone-ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2000,7 +1979,7 @@
         await openFile("main.tex", true);
         if (data.compile) handleCompileResult(data.compile);
         loadSnapshots();
-        showToast(`Cloned into main.tex (${data.clone.chars} chars)`);
+        showToast(`Cloned (${data.clone.chars} chars)`);
       } else {
         setCompileStatus("err", "clone failed");
         showToast((await res.text()).slice(0, 90));
