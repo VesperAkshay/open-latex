@@ -7,6 +7,7 @@ mod project;
 mod server;
 mod snapshots;
 mod templates;
+mod terminal;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};

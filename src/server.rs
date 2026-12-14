@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex};
 
-use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots};
+use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, terminal};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 
@@ -147,6 +147,7 @@ pub async fn run_server(
         .route("/api/mcp-install", post(api_mcp_install))
         .route("/api/agents/launch", post(api_agents_launch))
         .route("/ws", get(ws_handler))
+        .route("/ws/terminal", get(ws_terminal_handler))
         .with_state(state);
 
     let addr: SocketAddr = format!("{host}:{port}").parse()?;
@@ -524,6 +525,34 @@ async fn api_agents_launch(
         Ok(message) => Json(json!({ "ok": true, "message": message })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct TerminalQuery {
+    agent: Option<String>,
+    #[serde(default = "default_cols")]
+    cols: u16,
+    #[serde(default = "default_rows")]
+    rows: u16,
+}
+
+fn default_cols() -> u16 {
+    100
+}
+
+fn default_rows() -> u16 {
+    24
+}
+
+async fn ws_terminal_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    Query(q): Query<TerminalQuery>,
+) -> Response {
+    let root = state.root.clone();
+    ws.on_upgrade(move |socket| {
+        terminal::handle_terminal_ws(socket, root, q.agent, q.cols, q.rows)
+    })
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
