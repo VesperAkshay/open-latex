@@ -1,11 +1,23 @@
 <p align="center">
-  <img src="docs/open-latex-poster.jpg" alt="OPEN-LATEX Poster" width="360" />
+  <img src="docs/banner.svg" alt="OPEN-LATEX Banner" width="100%" />
 </p>
-
-<h1 align="center">open-latex</h1>
 
 <p align="center">
   A fast, local-first LaTeX studio built in <strong>Rust</strong> for resumes, papers, and mathematical equations — with <strong>PDF-to-LaTeX visual cloning</strong>, an <strong>embedded coding-agent terminal</strong>, and <strong>built-in MCP support</strong> for any local coding agent.
+</p>
+
+<p align="center">
+  <img src="docs/app-screenshot.png" alt="open-latex live studio screenshot showing syntax-highlighted LaTeX editor and PDF.js resume preview" width="100%" />
+</p>
+
+<p align="center">
+  <sub>Real screenshot of <code>open-latex serve</code> running locally — <code>Typeset cleanly in 657 ms (tectonic)</code> with zero CDN requests.</sub>
+</p>
+
+## Architecture
+
+<p align="center">
+  <img src="docs/workflow.svg" alt="open-latex architecture and agent workflow diagram" width="100%" />
 </p>
 
 ## Features
@@ -75,3 +87,9 @@ cargo build --release
 ```
 
 Tagging a release (`git tag v0.1.0 && git push origin v0.1.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish precompiled binaries for Windows (`x86_64`), Linux (`x86_64`), and macOS (`arm64` / `x86_64`).
+
+## Poster
+
+<p align="center">
+  <img src="docs/open-latex-poster.jpg" alt="OPEN-LATEX Poster" width="360" />
+</p>
