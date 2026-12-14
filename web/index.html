@@ -1,362 +1,826 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>open-latex — Local LaTeX Editor</title>
+  <meta name="color-scheme" content="light dark" />
+  <title>open·latex — Local Typesetting Studio</title>
+  <!-- Editorial typography pairing: Newsreader (serif brand), Inter (UI), JetBrains Mono (code) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
   <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <!-- xterm.js for embedded interactive coding-agent terminal -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6/css/xterm.css" crossorigin="anonymous" />
   <style>
-    :root {
-      --bg: #0f1117;
-      --surface: #161a23;
-      --surface-2: #1e2330;
-      --border: #2a3142;
-      --text: #e6e9f2;
-      --muted: #8b95ad;
-      --accent: #6366f1;
-      --accent-hover: #818cf8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
-      --tok-cmd: #93c5fd;
-      --tok-comment: #64748b;
-      --tok-math: #86efac;
-      --tok-brace: #c4b5fd;
-      --tok-env: #fcd34d;
-      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    /* Typesetter's Desk palette — Archival Paper (light) & Warm Charcoal (dark).
+       No neon gradients or generic indigo-purple dark mode. */
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --paper: #f6f4ee;
+      --paper-2: #efece4;
+      --sheet: #ffffff;
+      --well: #e6e2d8;
+      --ink: #1a1916;
+      --ink-2: #575249;
+      --ink-3: #857f74;
+      --rule: #dcd7cc;
+      --rule-strong: #c5bfb1;
+      --accent: #b43b2a;        /* Vermilion proof-mark red */
+      --accent-hover: #942e20;
+      --accent-soft: rgba(180, 59, 42, 0.09);
+      --ok: #1f6b47;            /* Library green */
+      --ok-soft: rgba(31, 107, 71, 0.11);
+      --warn: #9a630b;          /* Ochre */
+      --err: #b43b2a;
+      --tok-cmd: #1d4ed8;       /* Blueprint cobalt */
+      --tok-env: #9a4a12;       /* Burnt sienna */
+      --tok-math: #1f6b47;      /* Forest green */
+      --tok-brace: #0f766e;     /* Deep teal */
+      --tok-comment: #857f74;   /* Pencil gray */
+      --shadow-sm: 0 1px 2px rgba(26, 25, 22, 0.05);
+      --shadow-lg: 0 20px 48px rgba(26, 25, 22, 0.18);
+      --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius: 6px;
     }
 
-    * { box-sizing: border-box; }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #1d1c19;
+      --paper-2: #25231f;
+      --sheet: #151412;
+      --well: #0f0e0c;
+      --ink: #eeebe2;
+      --ink-2: #aaa396;
+      --ink-3: #756f65;
+      --rule: #312f2a;
+      --rule-strong: #46433b;
+      --accent: #d95b48;
+      --accent-hover: #e57260;
+      --accent-soft: rgba(217, 91, 72, 0.14);
+      --ok: #4fa678;
+      --ok-soft: rgba(79, 166, 120, 0.16);
+      --warn: #d69b3a;
+      --err: #e06350;
+      --tok-cmd: #7fb0f7;
+      --tok-env: #e09f63;
+      --tok-math: #7ec79b;
+      --tok-brace: #6bc2b8;
+      --tok-comment: #7a746a;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
-      background: var(--bg);
-      color: var(--text);
+      background: var(--paper);
+      color: var(--ink);
       font-family: var(--font-sans);
       font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
       overflow: hidden;
+    }
+
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .app {
       display: grid;
-      grid-template-rows: 46px 1fr 180px;
+      grid-template-rows: 50px 1fr 184px;
       height: 100vh;
     }
     .app.diag-collapsed {
-      grid-template-rows: 46px 1fr 34px;
+      grid-template-rows: 50px 1fr 36px;
     }
     .app.term-expanded {
-      grid-template-rows: 46px 1fr 340px;
-    }
-    #termPanel {
-      display: flex; flex-direction: column; padding: 0; overflow: hidden;
-    }
-    .term-toolbar {
-      display: flex; align-items: center; gap: 6px; padding: 5px 10px;
-      background: #12151d; border-bottom: 1px solid var(--border); flex-shrink: 0;
-    }
-    .term-toolbar select {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 5px; padding: 3px 8px; font: inherit; font-size: 12px;
-    }
-    #termContainer {
-      flex: 1; min-height: 0; width: 100%; background: #0c0e14; padding: 4px;
+      grid-template-rows: 50px 1fr 348px;
     }
 
+    /* Header — Calm Editorial Masthead */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 14px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule);
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
       gap: 10px;
+      min-width: 0;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-    .logo {
-      width: 24px; height: 24px; border-radius: 6px;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
-      display: grid; place-items: center;
-      font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: #fff;
+    .logo-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 5px;
+      background: var(--ink);
+      color: var(--paper);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      flex-shrink: 0;
     }
-    .project-name { color: var(--muted); font-weight: 400; }
-    .toolbar { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; }
+    .wordmark {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .wordmark .dot-sep {
+      color: var(--accent);
+      margin: 0 1px;
+    }
+    .masthead-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--rule-strong);
+      flex-shrink: 0;
+    }
+    .project-name {
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
-    .pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 999px; font-size: 12px;
-      background: var(--surface-2); border: 1px solid var(--border);
-      color: var(--muted); white-space: nowrap;
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding-left: 8px;
+      margin-left: 2px;
+      border-left: 1px solid var(--rule);
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      background: var(--paper-2);
+      border: 1px solid var(--rule);
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ink-3);
+      flex-shrink: 0;
+    }
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
     .dot.busy { background: var(--warn); }
 
     button {
-      font: inherit; color: var(--text);
-      background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 6px; padding: 5px 10px; cursor: pointer;
-      transition: background 0.12s, border-color 0.12s; white-space: nowrap;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink);
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 5px 10px;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
-    button:hover { background: #283044; border-color: #3d4862; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
-    button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-    button.active { border-color: var(--accent); background: rgba(99, 102, 241, 0.2); }
+    button:hover {
+      background: var(--paper-2);
+      border-color: var(--rule-strong);
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    button.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    button.ghost {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      color: var(--ink-2);
+    }
+    button.ghost:hover {
+      background: var(--paper-2);
+      color: var(--ink);
+    }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.22);
+      color: inherit;
+    }
 
+    /* Main Split Workspace */
     main {
       display: grid;
-      grid-template-columns: 195px 1fr 1fr;
+      grid-template-columns: 204px 1fr 1fr;
       min-height: 0;
     }
 
     aside.files {
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; min-height: 0;
+      background: var(--paper);
+      border-right: 1px solid var(--rule);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
     }
     .pane-title {
-      height: 32px; padding: 0 12px;
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 11px; font-weight: 600; text-transform: uppercase;
-      letter-spacing: 0.05em; color: var(--muted);
-      background: var(--surface); border-bottom: 1px solid var(--border);
+      height: 34px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule);
       flex-shrink: 0;
     }
-    .file-list { overflow-y: auto; padding: 6px; flex: 1; }
-    .file-item {
-      padding: 6px 8px; border-radius: 5px; cursor: pointer;
-      color: var(--muted); font-family: var(--font-mono); font-size: 12px;
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    }
-    .file-item:hover { background: var(--surface-2); color: var(--text); }
-    .file-item.active { background: rgba(99, 102, 241, 0.2); color: #fff; }
-    .agent-badge {
-      font-size: 9px; padding: 1px 4px; border-radius: 3px;
-      background: rgba(34, 197, 94, 0.2); color: var(--ok);
-      font-family: var(--font-sans); font-weight: 600;
+    .pane-title-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--ink-2);
     }
 
-    /* Editor Pane with Syntax Highlight Overlay */
+    .file-list {
+      overflow-y: auto;
+      padding: 8px;
+      flex: 1;
+    }
+    .file-item {
+      padding: 6px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--ink-2);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 2px;
+      transition: background 0.12s, color 0.12s;
+    }
+    .file-item:hover {
+      background: var(--paper-2);
+      color: var(--ink);
+    }
+    .file-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .agent-badge {
+      font-size: 9.5px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-family: var(--font-sans);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    /* Manuscript Editor Pane */
     .editor-pane {
-      display: flex; flex-direction: column; min-width: 0; min-height: 0;
-      border-right: 1px solid var(--border); position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-right: 1px solid var(--rule);
+      position: relative;
+      background: var(--sheet);
     }
     .editor-wrap {
-      display: flex; flex: 1; min-height: 0; background: var(--bg); position: relative;
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      background: var(--sheet);
+      position: relative;
     }
     .gutter {
-      width: 46px; padding: 12px 8px 12px 0; text-align: right;
-      font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
-      color: #525d78; background: #12151d; border-right: 1px solid var(--border);
-      overflow: hidden; user-select: none; white-space: pre; flex-shrink: 0;
+      width: 48px;
+      padding: 14px 10px 14px 0;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-3);
+      background: var(--paper);
+      border-right: 1px solid var(--rule);
+      overflow: hidden;
+      user-select: none;
+      white-space: pre;
+      flex-shrink: 0;
     }
     .code-stack {
-      position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden;
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
     }
-    pre#highlight, textarea#editor {
-      position: absolute; inset: 0;
-      width: 100%; height: 100%;
-      margin: 0; padding: 12px 14px;
-      border: 0; outline: none; resize: none;
-      font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
-      tab-size: 2; white-space: pre; overflow: auto;
+    pre#highlight,
+    textarea#editor {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 14px 18px;
+      border: 0;
+      outline: none;
+      resize: none;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.65;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
       background: transparent;
     }
     pre#highlight {
-      pointer-events: none; color: var(--text); z-index: 1;
+      pointer-events: none;
+      color: var(--ink);
+      z-index: 1;
     }
     textarea#editor {
-      color: transparent; caret-color: #fff; z-index: 2;
+      color: transparent;
+      caret-color: var(--accent);
+      z-index: 2;
     }
     textarea#editor::selection {
-      background: rgba(99, 102, 241, 0.35);
+      background: var(--accent-soft);
     }
 
-    .tok-cmd { color: var(--tok-cmd); }
+    .tok-cmd { color: var(--tok-cmd); font-weight: 500; }
     .tok-comment { color: var(--tok-comment); font-style: italic; }
     .tok-math { color: var(--tok-math); }
     .tok-brace { color: var(--tok-brace); }
-    .tok-env { color: var(--tok-env); }
+    .tok-env { color: var(--tok-env); font-weight: 500; }
 
-    /* Instant Math Preview Bar */
+    /* Instant Math Preview Strip */
     .math-preview {
-      border-top: 1px solid var(--border);
-      background: #12151e;
-      padding: 6px 12px;
-      display: flex; align-items: center; gap: 10px;
-      min-height: 36px; overflow-x: auto; flex-shrink: 0;
+      border-top: 1px solid var(--rule);
+      background: var(--paper);
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 38px;
+      overflow-x: auto;
+      flex-shrink: 0;
     }
     .math-label {
-      font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
-      color: var(--accent-hover); font-weight: 600; flex-shrink: 0;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 600;
+      flex-shrink: 0;
     }
     #mathRender {
-      color: var(--text); font-size: 14px; white-space: nowrap;
+      color: var(--ink);
+      font-size: 14.5px;
+      white-space: nowrap;
     }
 
     /* Autocomplete Popup */
     .ac-menu {
-      position: absolute; z-index: 20;
-      background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 6px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
-      min-width: 220px; max-height: 200px; overflow-y: auto;
+      position: absolute;
+      z-index: 20;
+      background: var(--sheet);
+      border: 1px solid var(--rule-strong);
+      border-radius: 7px;
+      box-shadow: var(--shadow-lg);
+      min-width: 240px;
+      max-height: 210px;
+      overflow-y: auto;
       padding: 4px;
     }
     .ac-item {
-      padding: 5px 8px; border-radius: 4px; cursor: pointer;
-      display: flex; justify-content: space-between; gap: 12px;
-      font-family: var(--font-mono); font-size: 12px;
+      padding: 6px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink);
     }
-    .ac-item.selected { background: var(--accent); color: #fff; }
-    .ac-hint { color: var(--muted); font-family: var(--font-sans); font-size: 11px; }
-    .ac-item.selected .ac-hint { color: rgba(255,255,255,0.85); }
+    .ac-item.selected {
+      background: var(--accent);
+      color: #fff;
+    }
+    .ac-hint {
+      color: var(--ink-3);
+      font-family: var(--font-sans);
+      font-size: 11px;
+    }
+    .ac-item.selected .ac-hint {
+      color: rgba(255, 255, 255, 0.85);
+    }
 
     .toast {
-      position: absolute; bottom: 46px; right: 14px; z-index: 15;
-      background: rgba(30, 35, 48, 0.96); border: 1px solid var(--accent);
-      color: var(--text); padding: 6px 12px; border-radius: 6px;
-      font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+      position: absolute;
+      bottom: 48px;
+      right: 16px;
+      z-index: 15;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 7px 13px;
+      border-radius: var(--radius);
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
     }
     .toast.show { opacity: 1; }
 
-    /* Preview Pane */
+    /* PDF Drafting Well */
     .preview-pane {
-      display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0b0d12;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--well);
     }
     .preview-controls {
-      display: flex; align-items: center; gap: 6px;
-      text-transform: none; letter-spacing: 0; font-weight: 400;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 400;
     }
-    .preview-body { position: relative; flex: 1; min-height: 0; display: flex; }
-    .pdf-frame { width: 100%; height: 100%; border: 0; background: #1c202a; }
-    .compare-side .pdf-frame { width: 50%; border-right: 1px solid var(--border); }
-    .compare-overlay .pdf-ref { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .preview-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+    .pdf-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: var(--well);
+    }
+    .compare-side .pdf-frame {
+      width: 50%;
+      border-right: 1px solid var(--rule-strong);
+    }
+    .compare-overlay .pdf-ref {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
     .empty-state {
-      position: absolute; inset: 0; display: grid; place-items: center;
-      color: var(--muted); text-align: center; padding: 24px;
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--ink-2);
+      text-align: center;
+      padding: 28px;
+    }
+    .empty-card {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 24px 28px;
+      max-width: 340px;
+      box-shadow: var(--shadow-sm);
+    }
+    .empty-card h4 {
+      margin: 0 0 6px;
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .empty-card p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+    .empty-card code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--paper-2);
+      color: var(--ink);
     }
     .hidden { display: none !important; }
 
-    /* Bottom Drawer: Diagnostics + Snapshots */
+    /* Bottom Drawer: Diagnostics, Snapshots, Terminal */
     footer.bottom-panel {
-      background: var(--surface); border-top: 1px solid var(--border);
-      display: flex; flex-direction: column; min-height: 0;
+      background: var(--paper);
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
     }
     .tab-bar {
-      height: 34px; display: flex; align-items: center; justify-content: space-between;
-      padding: 0 10px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--rule);
+      flex-shrink: 0;
     }
     .tabs { display: flex; gap: 4px; }
     .tab {
-      background: transparent; border: 1px solid transparent;
-      padding: 4px 10px; font-size: 11px; font-weight: 600;
-      text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
+      box-shadow: none;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      border-radius: 5px;
     }
-    .tab.active { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .tab:hover {
+      background: var(--paper-2);
+      color: var(--ink);
+    }
+    .tab.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: transparent;
+      font-weight: 600;
+    }
     .panel-body {
-      overflow-y: auto; padding: 6px 12px; font-family: var(--font-mono);
-      font-size: 12px; flex: 1;
+      overflow-y: auto;
+      padding: 8px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      flex: 1;
+      background: var(--sheet);
     }
-    .diag-item, .snap-item {
-      padding: 4px 6px; border-radius: 4px;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    .diag-item,
+    .snap-item {
+      padding: 5px 8px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
     .diag-item { justify-content: flex-start; cursor: pointer; }
-    .diag-item:hover, .snap-item:hover { background: var(--surface-2); }
+    .diag-item:hover,
+    .snap-item:hover { background: var(--paper); }
     .diag-sev-error { color: var(--err); font-weight: 600; }
     .diag-sev-warning { color: var(--warn); font-weight: 600; }
-    .diag-log { color: var(--muted); white-space: pre-wrap; margin: 4px 0 0; font-size: 11px; }
+    .diag-log { color: var(--ink-2); white-space: pre-wrap; margin: 6px 0 0; font-size: 11.5px; }
 
-    /* Modal Dialog */
-    dialog {
-      background: var(--surface); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px;
-      padding: 18px; width: min(440px, 92vw);
-      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    #termPanel {
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      overflow: hidden;
+      background: #141311;
     }
-    dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
-    dialog h3 { margin: 0 0 8px; font-size: 15px; }
-    dialog label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
-    dialog select, dialog input[type="password"] {
-      width: 100%; padding: 7px 10px; border-radius: 6px;
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    .term-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule);
+      flex-shrink: 0;
+    }
+    .term-toolbar select {
+      background: var(--sheet);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font: inherit;
+      font-size: 12px;
+    }
+    #termContainer {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #141311;
+      padding: 4px 6px;
+    }
+
+    /* Native Modal Dialogs */
+    dialog {
+      background: var(--sheet);
+      color: var(--ink);
+      border: 1px solid var(--rule-strong);
+      border-radius: 10px;
+      padding: 22px 24px;
+      width: min(480px, 92vw);
+      box-shadow: var(--shadow-lg);
+    }
+    dialog::backdrop {
+      background: rgba(20, 18, 15, 0.45);
+      backdrop-filter: blur(2px);
+    }
+    dialog h3 {
+      margin: 0 0 6px;
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+    dialog label {
+      display: block;
+      margin: 12px 0 4px;
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    dialog select,
+    dialog input[type="password"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--rule);
       font: inherit;
     }
-    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .dialog-sub {
+      color: var(--ink-2);
+      font-size: 12.5px;
+      margin: 0 0 14px;
+      line-height: 1.5;
+    }
+    .dialog-section-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+      margin-bottom: 8px;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+    }
+    .agent-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+    }
   </style>
 </head>
 <body>
   <div class="app" id="app">
     <header>
       <div class="brand">
-        <div class="logo">TeX</div>
-        <span>open-latex</span>
-        <span class="project-name" id="projectName">loading...</span>
+        <div class="logo-mark" aria-hidden="true">T</div>
+        <span class="wordmark">open<span class="dot-sep">·</span>latex</span>
+        <span class="masthead-divider" aria-hidden="true"></span>
+        <span class="project-name" id="projectName">loading…</span>
       </div>
+
       <div class="toolbar">
-        <span class="pill" title="Live connection to local server & agent file watcher">
+        <span class="status-chip" title="Live filesystem watcher">
           <span class="dot" id="wsDot"></span>
           <span id="wsText">connecting</span>
         </span>
-        <span class="pill">
+        <span class="status-chip" title="Latest compilation status">
           <span class="dot" id="compileDot"></span>
           <span id="compileText">idle</span>
         </span>
-        <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
-        <button id="importPdfBtn" title="Upload a reference PDF to clone">Import PDF</button>
-        <button id="aiCloneBtn" class="hidden" title="Clone staged PDF using Gemini / Anthropic / OpenAI API key">AI Clone</button>
-        <button id="diffBtn" class="hidden" title="Check visual similarity score vs reference PDF">Diff</button>
-        <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
-        <button id="agentsBtn" title="Install MCP for all agents and launch installed local coding agents">Agents & MCP</button>
-        <button id="warmupBtn" title="Pre-download common .sty packages once so future compiles take ~0.5s">Cache .sty</button>
-        <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">Compile</button>
+
+        <div class="toolbar-group">
+          <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
+          <button id="importPdfBtn" title="Upload a reference PDF to clone">Import PDF</button>
+          <button id="aiCloneBtn" class="hidden" title="Clone staged PDF using your Vision API key">AI Clone</button>
+          <button id="diffBtn" class="hidden" title="Compute visual similarity score vs reference PDF">Diff</button>
+          <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
+        </div>
+
+        <div class="toolbar-group">
+          <button id="agentsBtn" title="Install MCP configs and launch local coding agents">Agents &amp; MCP</button>
+          <button id="warmupBtn" title="Pre-cache common .sty packages once for ~0.5s compiles">Cache .sty</button>
+          <button id="themeBtn" class="ghost" title="Toggle Paper (light) / Ink (dark) theme" aria-label="Toggle color theme">Ink</button>
+          <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">
+            Compile <span class="kbd">⌘S</span>
+          </button>
+        </div>
       </div>
     </header>
 
     <main>
-      <aside class="files">
+      <aside class="files" aria-label="Project files">
         <div class="pane-title">
-          <span>Files</span>
-          <span id="engineBadge" style="font-family:var(--font-mono);font-weight:400;">auto</span>
+          <span>Manuscript</span>
+          <span class="pane-title-meta" id="engineBadge">auto</span>
         </div>
         <div class="file-list" id="fileList"></div>
       </aside>
 
-      <section class="editor-pane">
+      <section class="editor-pane" aria-label="LaTeX editor">
         <div class="pane-title">
-          <span id="activeFileLabel">main.tex</span>
-          <span style="text-transform:none;font-weight:400;" id="dirtyLabel">saved</span>
+          <span id="activeFileLabel" style="font-family:var(--font-mono);text-transform:none;letter-spacing:0;color:var(--ink);font-size:12px;">main.tex</span>
+          <span class="pane-title-meta" id="dirtyLabel">saved</span>
         </div>
         <div class="editor-wrap">
-          <div class="gutter" id="gutter">1</div>
+          <div class="gutter" id="gutter" aria-hidden="true">1</div>
           <div class="code-stack">
             <pre id="highlight" aria-hidden="true"></pre>
-            <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
-            <div class="ac-menu hidden" id="acMenu"></div>
+            <textarea id="editor" aria-label="LaTeX source editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+            <div class="ac-menu hidden" id="acMenu" role="listbox"></div>
           </div>
         </div>
-        <div class="math-preview hidden" id="mathBar">
+        <div class="math-preview hidden" id="mathBar" aria-live="polite">
           <span class="math-label">Math</span>
           <div id="mathRender"></div>
         </div>
-        <div class="toast" id="toast"></div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
       </section>
 
-      <section class="preview-pane">
+      <section class="preview-pane" aria-label="Compiled PDF preview">
         <div class="pane-title">
-          <span>PDF Preview</span>
+          <span>Proof Preview</span>
           <div class="preview-controls">
-            <span id="diffScoreBadge" class="pill hidden" style="padding:2px 8px;font-size:11px;"></span>
-            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:4px;">
-              Ref opacity
-              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:70px;" />
+            <span id="diffScoreBadge" class="status-chip hidden" style="padding:2px 8px;font-size:11px;"></span>
+            <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:5px;color:var(--ink-2);font-size:11px;">
+              Opacity
+              <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:72px;accent-color:var(--accent);" />
             </label>
             <button id="modeBtn" class="hidden" style="padding:2px 7px;font-size:11px;">Overlay</button>
           </div>
@@ -365,9 +829,9 @@
           <iframe class="pdf-frame" id="pdfFrame" title="Compiled PDF preview"></iframe>
           <iframe class="pdf-frame pdf-ref hidden" id="refFrame" title="Reference PDF preview"></iframe>
           <div class="empty-state hidden" id="emptyPdf">
-            <div>
-              <p><strong>No compiled PDF yet</strong></p>
-              <p style="font-size:12px;">Press <code>Ctrl+S</code> or click <strong>Compile</strong>.<br/>If no engine is installed, run <code>open-latex setup</code> in your terminal.</p>
+            <div class="empty-card">
+              <h4>Ready to typeset</h4>
+              <p>Press <code>Ctrl+S</code> or click <strong>Compile</strong> to generate your proof. If no engine is installed yet, run <code>open-latex setup</code> in your terminal.</p>
             </div>
           </div>
         </div>
@@ -376,18 +840,18 @@
 
     <footer class="bottom-panel">
       <div class="tab-bar">
-        <div class="tabs">
-          <button class="tab active" id="tabDiag">Diagnostics (0)</button>
-          <button class="tab" id="tabSnaps">Snapshots (0)</button>
-          <button class="tab" id="tabTerm">Terminal / Agent</button>
+        <div class="tabs" role="tablist">
+          <button class="tab active" id="tabDiag" role="tab">Diagnostics (0)</button>
+          <button class="tab" id="tabSnaps" role="tab">Snapshots (0)</button>
+          <button class="tab" id="tabTerm" role="tab">Terminal / Agent</button>
         </div>
-        <button id="diagToggle" style="padding:2px 8px;font-size:11px;">Toggle</button>
+        <button id="diagToggle" class="ghost" style="padding:3px 8px;font-size:11px;">Collapse</button>
       </div>
       <div class="panel-body" id="diagList">
-        <div style="color:var(--muted);padding:4px 0;">Ready.</div>
+        <div style="color:var(--ink-2);padding:4px 0;">Ready.</div>
       </div>
       <div class="panel-body hidden" id="snapList">
-        <div style="color:var(--muted);padding:4px 0;">No snapshots yet. Saves and agent edits are backed up automatically.</div>
+        <div style="color:var(--ink-2);padding:4px 0;">No snapshots yet. Saves and agent edits are backed up automatically.</div>
       </div>
       <div class="panel-body hidden" id="termPanel">
         <div class="term-toolbar">
@@ -400,9 +864,9 @@
             <option value="opencode">OpenCode (opencode)</option>
             <option value="aider">Aider (aider)</option>
           </select>
-          <button id="termConnectBtn" class="primary" style="padding:3px 10px;font-size:11px;">Start Session</button>
-          <button id="termKillBtn" style="padding:3px 10px;font-size:11px;">Stop</button>
-          <span id="termStatus" style="color:var(--muted);font-size:11px;margin-left:6px;">disconnected</span>
+          <button id="termConnectBtn" class="primary" style="padding:4px 10px;font-size:11.5px;">Start Session</button>
+          <button id="termKillBtn" style="padding:4px 10px;font-size:11.5px;">Stop</button>
+          <span id="termStatus" style="color:var(--ink-3);font-size:11.5px;margin-left:6px;">disconnected</span>
         </div>
         <div id="termContainer"></div>
       </div>
@@ -410,26 +874,25 @@
   </div>
 
   <!-- Agents & MCP Dialog -->
-  <dialog id="agentsDialog" style="width:min(520px, 94vw);">
-    <h3>Agents &amp; MCP Setup</h3>
-    <p style="color:var(--muted);font-size:12px;margin:0 0 10px;">
-      Install the built-in <code>open-latex</code> MCP server into your coding agents with one click, or launch an installed agent right inside this project folder.
+  <dialog id="agentsDialog" style="width:min(540px, 94vw);">
+    <h3>Agents &amp; MCP</h3>
+    <p class="dialog-sub">
+      Install the built-in <code>open-latex</code> MCP server into your coding agents with one click, or open an installed CLI agent directly inside this studio.
     </p>
 
+    <div class="dialog-section-label">One-Click MCP Registration</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-      <button id="mcpInstallAllBtn" class="primary">Install MCP for All</button>
+      <button id="mcpInstallAllBtn" class="primary">Install for All</button>
       <button class="mcp-target-btn" data-target="claude">Claude Code</button>
       <button class="mcp-target-btn" data-target="cursor">Cursor</button>
       <button class="mcp-target-btn" data-target="antigravity">Antigravity</button>
     </div>
-    <div id="mcpInstallStatus" style="font-family:var(--font-mono);font-size:11px;color:var(--ok);margin-bottom:12px;white-space:pre-wrap;"></div>
+    <div id="mcpInstallStatus" style="font-family:var(--font-mono);font-size:11px;color:var(--ok);margin-bottom:14px;white-space:pre-wrap;"></div>
 
-    <div style="border-top:1px solid var(--border);padding-top:10px;">
-      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">
-        Installed Local Coding Agents
-      </div>
+    <div style="border-top:1px solid var(--rule);padding-top:12px;">
+      <div class="dialog-section-label">Detected Local Coding Agents</div>
       <div id="installedAgentsList" style="display:flex;flex-direction:column;gap:6px;">
-        <div style="color:var(--muted);font-size:12px;">Detecting...</div>
+        <div style="color:var(--ink-2);font-size:12px;">Detecting…</div>
       </div>
     </div>
 
@@ -440,9 +903,9 @@
 
   <!-- BYO Vision API Clone Dialog -->
   <dialog id="aiCloneDialog">
-    <h3>AI PDF-to-LaTeX Clone</h3>
-    <p style="color:var(--muted);font-size:12px;margin:0 0 8px;">
-      Converts the staged reference PDF directly into <code>main.tex</code> (auto-snapshots your previous file first). Leave API key blank if already set in your env var.
+    <h3>Clone PDF to LaTeX</h3>
+    <p class="dialog-sub">
+      Converts the staged reference PDF directly into <code>main.tex</code>. A snapshot of your current file is saved automatically before overwriting.
     </p>
     <label for="aiProvider">Provider</label>
     <select id="aiProvider">
@@ -451,7 +914,7 @@
       <option value="openai">OpenAI (gpt-4.1 / OPENAI_API_KEY)</option>
     </select>
     <label for="aiApiKey">API Key (optional override)</label>
-    <input type="password" id="aiApiKey" placeholder="Uses env var if blank" />
+    <input type="password" id="aiApiKey" placeholder="Uses environment variable if blank" />
     <div class="dialog-actions">
       <button id="aiCancelBtn">Cancel</button>
       <button id="aiRunBtn" class="primary">Generate LaTeX</button>
@@ -459,6 +922,16 @@
   </dialog>
 
   <script>
+    // Theme persistence (Paper light default / Ink dark option)
+    const savedTheme = localStorage.getItem("open-latex-theme") || "light";
+    function applyTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      localStorage.setItem("open-latex-theme", theme);
+      const btn = document.getElementById("themeBtn");
+      if (btn) btn.textContent = theme === "light" ? "Ink" : "Paper";
+    }
+    applyTheme(savedTheme);
+
     const BASE_COMMANDS = [
       ["\\section{", "Section heading"],
       ["\\subsection{", "Subsection heading"],
@@ -513,6 +986,10 @@
     const gutter = el("gutter");
     const acMenu = el("acMenu");
 
+    el("themeBtn").onclick = () => {
+      applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    };
+
     function showToast(msg) {
       const t = el("toast");
       t.textContent = msg;
@@ -526,9 +1003,7 @@
     }
 
     function highlightLatex(src) {
-      const lines = src.split("\n");
-      return lines.map((line) => {
-        // Split off unescaped % comment
+      return src.split("\n").map((line) => {
         let commentIdx = -1;
         for (let i = 0; i < line.length; i++) {
           if (line[i] === "%" && (i === 0 || line[i - 1] !== "\\")) {
@@ -538,16 +1013,12 @@
         }
         const codePart = commentIdx >= 0 ? line.slice(0, commentIdx) : line;
         const commentPart = commentIdx >= 0 ? line.slice(commentIdx) : "";
-
         let html = escapeHtml(codePart)
           .replace(/(\$(?:[^$]|\\\$)*\$)/g, '<span class="tok-math">$1</span>')
           .replace(/(\\(?:begin|end)\{[^}]*\})/g, '<span class="tok-env">$1</span>')
           .replace(/(\\[a-zA-Z@]+\*?)/g, '<span class="tok-cmd">$1</span>')
           .replace(/([{}[\]])/g, '<span class="tok-brace">$1</span>');
-
-        if (commentPart) {
-          html += `<span class="tok-comment">${escapeHtml(commentPart)}</span>`;
-        }
+        if (commentPart) html += `<span class="tok-comment">${escapeHtml(commentPart)}</span>`;
         return html;
       }).join("\n") + "\n";
     }
@@ -580,9 +1051,7 @@
       for (const re of patterns) {
         let m;
         while ((m = re.exec(text)) !== null) {
-          if (pos >= m.index && pos <= m.index + m[0].length) {
-            return m[1].trim();
-          }
+          if (pos >= m.index && pos <= m.index + m[0].length) return m[1].trim();
         }
       }
       return null;
@@ -592,16 +1061,10 @@
       const tex = extractMathAtCursor();
       const bar = el("mathBar");
       const out = el("mathRender");
-      if (!tex) {
-        bar.classList.add("hidden");
-        return;
-      }
+      if (!tex) { bar.classList.add("hidden"); return; }
       bar.classList.remove("hidden");
       if (window.katex && typeof window.katex.render === "function") {
-        try {
-          window.katex.render(tex, out, { throwOnError: false, displayMode: false });
-          return;
-        } catch (_) {}
+        try { window.katex.render(tex, out, { throwOnError: false, displayMode: false }); return; } catch (_) {}
       }
       out.textContent = tex;
     }
@@ -609,12 +1072,8 @@
     function buildDynamicSuggestions() {
       const text = editor.value;
       const dynamic = [];
-      for (const m of text.matchAll(/\\label\{([^}]+)\}/g)) {
-        dynamic.push([`\\ref{${m[1]}}`, "Project label"]);
-      }
-      for (const m of text.matchAll(/\\bibitem\{([^}]+)\}/g)) {
-        dynamic.push([`\\cite{${m[1]}}`, "Project citation"]);
-      }
+      for (const m of text.matchAll(/\\label\{([^}]+)\}/g)) dynamic.push([`\\ref{${m[1]}}`, "Project label"]);
+      for (const m of text.matchAll(/\\bibitem\{([^}]+)\}/g)) dynamic.push([`\\cite{${m[1]}}`, "Project citation"]);
       return [...dynamic, ...BASE_COMMANDS];
     }
 
@@ -622,17 +1081,10 @@
       const pos = editor.selectionStart;
       const before = editor.value.slice(0, pos);
       const match = before.match(/(\\[a-zA-Z]*)$/);
-      if (!match || match[1].length < 2) {
-        hideAutocomplete();
-        return;
-      }
+      if (!match || match[1].length < 2) { hideAutocomplete(); return; }
       const prefix = match[1];
-      const all = buildDynamicSuggestions();
-      const items = all.filter(([cmd]) => cmd.startsWith(prefix)).slice(0, 8);
-      if (items.length === 0) {
-        hideAutocomplete();
-        return;
-      }
+      const items = buildDynamicSuggestions().filter(([cmd]) => cmd.startsWith(prefix)).slice(0, 8);
+      if (items.length === 0) { hideAutocomplete(); return; }
       state.acItems = items;
       state.acIndex = 0;
       state.acStart = pos - prefix.length;
@@ -644,23 +1096,16 @@
       state.acItems.forEach(([cmd, hint], idx) => {
         const div = document.createElement("div");
         div.className = "ac-item" + (idx === state.acIndex ? " selected" : "");
-        const shortCmd = cmd.split("\n")[0];
-        div.innerHTML = `<span>${escapeHtml(shortCmd)}</span><span class="ac-hint">${escapeHtml(hint)}</span>`;
-        div.onmousedown = (e) => {
-          e.preventDefault();
-          acceptAutocomplete(idx);
-        };
+        div.innerHTML = `<span>${escapeHtml(cmd.split("\n")[0])}</span><span class="ac-hint">${escapeHtml(hint)}</span>`;
+        div.onmousedown = (e) => { e.preventDefault(); acceptAutocomplete(idx); };
         acMenu.appendChild(div);
       });
-      acMenu.style.top = "40px";
-      acMenu.style.left = "20px";
+      acMenu.style.top = "44px";
+      acMenu.style.left = "22px";
       acMenu.classList.remove("hidden");
     }
 
-    function hideAutocomplete() {
-      acMenu.classList.add("hidden");
-      state.acItems = [];
-    }
+    function hideAutocomplete() { acMenu.classList.add("hidden"); state.acItems = []; }
 
     function acceptAutocomplete(idx) {
       const item = state.acItems[idx];
@@ -668,8 +1113,7 @@
       const insert = item[0];
       const after = editor.value.slice(editor.selectionStart);
       editor.value = editor.value.slice(0, state.acStart) + insert + after;
-      const newPos = state.acStart + insert.length;
-      editor.selectionStart = editor.selectionEnd = newPos;
+      editor.selectionStart = editor.selectionEnd = state.acStart + insert.length;
       hideAutocomplete();
       syncEditorVisuals();
       setDirty(editor.value !== state.lastSavedContent);
@@ -678,7 +1122,7 @@
     function setDirty(flag) {
       state.dirty = flag;
       el("dirtyLabel").textContent = flag ? "unsaved" : "saved";
-      el("dirtyLabel").style.color = flag ? "var(--warn)" : "var(--muted)";
+      el("dirtyLabel").style.color = flag ? "var(--warn)" : "var(--ink-3)";
     }
 
     function setCompileStatus(status, label) {
@@ -696,13 +1140,12 @@
       const diags = (result && result.diagnostics) || [];
       el("tabDiag").textContent = `Diagnostics (${diags.length})`;
       list.innerHTML = "";
-
       if (diags.length === 0) {
         const msg = document.createElement("div");
-        msg.style.color = result && result.ok ? "var(--ok)" : "var(--muted)";
+        msg.style.color = result && result.ok ? "var(--ok)" : "var(--ink-2)";
         msg.style.padding = "4px 0";
         msg.textContent = result && result.ok
-          ? `Compiled cleanly in ${result.duration_ms} ms (${result.engine}).`
+          ? `Typeset cleanly in ${result.duration_ms} ms (${result.engine}).`
           : "No structured diagnostics.";
         list.appendChild(msg);
       } else {
@@ -710,12 +1153,11 @@
           const row = document.createElement("div");
           row.className = "diag-item";
           const loc = d.file ? `${d.file}${d.line ? ":" + d.line : ""}` : (d.line ? `line ${d.line}` : "compiler");
-          row.innerHTML = `<span class="diag-sev-${d.severity}">${d.severity.toUpperCase()}</span><span style="color:var(--muted)">${escapeHtml(loc)}</span><span>${escapeHtml(d.message)}</span>`;
+          row.innerHTML = `<span class="diag-sev-${d.severity}">${d.severity.toUpperCase()}</span><span style="color:var(--ink-3)">${escapeHtml(loc)}</span><span>${escapeHtml(d.message)}</span>`;
           row.onclick = () => { if (d.line) jumpToLine(d.line); };
           list.appendChild(row);
         }
       }
-
       if (result && !result.ok && result.log_tail) {
         const pre = document.createElement("pre");
         pre.className = "diag-log";
@@ -732,7 +1174,7 @@
       const list = el("snapList");
       list.innerHTML = "";
       if (snaps.length === 0) {
-        list.innerHTML = '<div style="color:var(--muted);padding:4px 0;">No snapshots yet.</div>';
+        list.innerHTML = '<div style="color:var(--ink-2);padding:4px 0;">No snapshots yet.</div>';
         return;
       }
       for (const s of snaps) {
@@ -740,7 +1182,7 @@
         row.className = "snap-item";
         const time = new Date(s.timestamp).toLocaleTimeString();
         const info = document.createElement("span");
-        info.innerHTML = `<strong>${escapeHtml(s.path)}</strong> <span style="color:var(--muted)">${escapeHtml(s.reason)} · ${time} · ${s.size}B</span>`;
+        info.innerHTML = `<strong>${escapeHtml(s.path)}</strong> <span style="color:var(--ink-3)">${escapeHtml(s.reason)} · ${time} · ${s.size}B</span>`;
         const btn = document.createElement("button");
         btn.textContent = "Restore";
         btn.style.padding = "2px 8px";
@@ -752,11 +1194,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: s.id }),
           });
-          if (r.ok) {
-            await openFile(s.path, true);
-            loadSnapshots();
-            showToast(`Restored ${s.path}`);
-          }
+          if (r.ok) { await openFile(s.path, true); loadSnapshots(); showToast(`Restored ${s.path}`); }
         };
         row.appendChild(info);
         row.appendChild(btn);
@@ -770,7 +1208,7 @@
       for (let i = 0; i < Math.min(lineNum - 1, lines.length); i++) pos += lines[i].length + 1;
       editor.focus();
       editor.setSelectionRange(pos, pos);
-      editor.scrollTop = Math.max(0, (lineNum - 4) * 20);
+      editor.scrollTop = Math.max(0, (lineNum - 4) * 21);
       syncScroll();
     }
 
@@ -824,16 +1262,13 @@
     }
 
     async function saveAndCompile() {
-      setCompileStatus("busy", "compiling...");
+      setCompileStatus("busy", "typesetting…");
       const res = await fetch("/api/file", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: state.activeFile, content: editor.value, compile: true }),
       });
-      if (!res.ok) {
-        setCompileStatus("err", "save error");
-        return;
-      }
+      if (!res.ok) { setCompileStatus("err", "save error"); return; }
       state.lastSavedContent = editor.value;
       setDirty(false);
       const data = await res.json();
@@ -852,9 +1287,7 @@
     }
 
     function setRefPdfControlsVisible(visible) {
-      ["compareBtn", "aiCloneBtn", "diffBtn"].forEach((id) => {
-        el(id).classList.toggle("hidden", !visible);
-      });
+      ["compareBtn", "aiCloneBtn", "diffBtn"].forEach((id) => el(id).classList.toggle("hidden", !visible));
     }
 
     function updateCompareUI() {
@@ -862,7 +1295,6 @@
       const ref = el("refFrame");
       const slider = el("overlayControl");
       const modeBtn = el("modeBtn");
-
       if (!state.hasRefPdf || state.compareMode === "off") {
         body.className = "preview-body";
         ref.classList.add("hidden");
@@ -875,7 +1307,6 @@
       modeBtn.classList.remove("hidden");
       ref.classList.remove("hidden");
       if (!ref.src) ref.src = "/api/reference-pdf?t=" + Date.now();
-
       if (state.compareMode === "side") {
         body.className = "preview-body compare-side";
         ref.style.opacity = "1";
@@ -892,16 +1323,16 @@
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
-      ws.onopen = () => { el("wsDot").className = "dot ok"; el("wsText").textContent = "live watch"; };
+      ws.onopen = () => { el("wsDot").className = "dot ok"; el("wsText").textContent = "watching"; };
       ws.onclose = () => { el("wsDot").className = "dot err"; el("wsText").textContent = "reconnecting"; setTimeout(connectWs, 1500); };
       ws.onmessage = async (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === "compile_started") {
-          setCompileStatus("busy", msg.warmup ? "caching .sty..." : "compiling...");
+          setCompileStatus("busy", msg.warmup ? "caching .sty…" : "typesetting…");
           clearTimeout(window._slowCompileHint);
           window._slowCompileHint = setTimeout(() => {
-            if (el("compileText").textContent.includes("compiling")) {
-              setCompileStatus("busy", "downloading .sty...");
+            if (el("compileText").textContent.includes("typesetting")) {
+              setCompileStatus("busy", "downloading .sty…");
             }
           }, 2500);
         } else if (msg.type === "compile_done") {
@@ -919,12 +1350,11 @@
           state.hasRefPdf = true;
           setRefPdfControlsVisible(true);
           el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
-          showToast("Reference PDF staged in .open-latex/import/");
+          showToast("Reference PDF staged for cloning");
         }
       };
     }
 
-    // Editor events
     editor.addEventListener("input", () => {
       syncEditorVisuals();
       updateAutocomplete();
@@ -939,24 +1369,10 @@
     });
     editor.addEventListener("keydown", (e) => {
       if (state.acItems.length > 0) {
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          state.acIndex = (state.acIndex + 1) % state.acItems.length;
-          renderAutocomplete();
-          return;
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          state.acIndex = (state.acIndex - 1 + state.acItems.length) % state.acItems.length;
-          renderAutocomplete();
-          return;
-        } else if (e.key === "Enter" || e.key === "Tab") {
-          e.preventDefault();
-          acceptAutocomplete(state.acIndex);
-          return;
-        } else if (e.key === "Escape") {
-          hideAutocomplete();
-          return;
-        }
+        if (e.key === "ArrowDown") { e.preventDefault(); state.acIndex = (state.acIndex + 1) % state.acItems.length; renderAutocomplete(); return; }
+        if (e.key === "ArrowUp") { e.preventDefault(); state.acIndex = (state.acIndex - 1 + state.acItems.length) % state.acItems.length; renderAutocomplete(); return; }
+        if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); acceptAutocomplete(state.acIndex); return; }
+        if (e.key === "Escape") { hideAutocomplete(); return; }
       }
       if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) {
         e.preventDefault();
@@ -975,8 +1391,8 @@
 
     el("compileBtn").onclick = saveAndCompile;
     el("warmupBtn").onclick = async () => {
-      setCompileStatus("busy", "caching .sty...");
-      showToast("Pre-caching common LaTeX packages (happens once)...");
+      setCompileStatus("busy", "caching .sty…");
+      showToast("Pre-caching common LaTeX packages (happens once)…");
       const res = await fetch("/api/warmup", { method: "POST" });
       const result = await res.json();
       if (result.ok) {
@@ -987,48 +1403,30 @@
         renderDiagnostics(result);
       }
     };
-    el("diagToggle").onclick = () => el("app").classList.toggle("diag-collapsed");
-
-    el("tabDiag").onclick = () => {
-      state.bottomTab = "diag";
-      el("app").classList.remove("term-expanded");
-      el("tabDiag").classList.add("active");
-      el("tabSnaps").classList.remove("active");
-      el("tabTerm").classList.remove("active");
-      el("diagList").classList.remove("hidden");
-      el("snapList").classList.add("hidden");
-      el("termPanel").classList.add("hidden");
-    };
-    el("tabSnaps").onclick = () => {
-      state.bottomTab = "snaps";
-      el("app").classList.remove("term-expanded");
-      el("tabSnaps").classList.add("active");
-      el("tabDiag").classList.remove("active");
-      el("tabTerm").classList.remove("active");
-      el("snapList").classList.remove("hidden");
-      el("diagList").classList.add("hidden");
-      el("termPanel").classList.add("hidden");
-      loadSnapshots();
-    };
-    el("tabTerm").onclick = () => {
-      state.bottomTab = "term";
-      el("app").classList.remove("diag-collapsed");
-      el("app").classList.add("term-expanded");
-      el("tabTerm").classList.add("active");
-      el("tabDiag").classList.remove("active");
-      el("tabSnaps").classList.remove("active");
-      el("termPanel").classList.remove("hidden");
-      el("diagList").classList.add("hidden");
-      el("snapList").classList.add("hidden");
-      if (window._fitTerm) setTimeout(() => window._fitTerm(), 60);
+    el("diagToggle").onclick = () => {
+      const collapsed = el("app").classList.toggle("diag-collapsed");
+      el("diagToggle").textContent = collapsed ? "Expand" : "Collapse";
     };
 
-    // Embedded Terminal (xterm.js + FitAddon loaded dynamically via ESM CDN)
-    let _term = null;
-    let _fitAddon = null;
-    let _termWs = null;
-    let _resizeObs = null;
+    function switchBottomTab(tab) {
+      state.bottomTab = tab;
+      el("app").classList.toggle("term-expanded", tab === "term");
+      if (tab === "term") el("app").classList.remove("diag-collapsed");
+      el("tabDiag").classList.toggle("active", tab === "diag");
+      el("tabSnaps").classList.toggle("active", tab === "snaps");
+      el("tabTerm").classList.toggle("active", tab === "term");
+      el("diagList").classList.toggle("hidden", tab !== "diag");
+      el("snapList").classList.toggle("hidden", tab !== "snaps");
+      el("termPanel").classList.toggle("hidden", tab !== "term");
+      if (tab === "snaps") loadSnapshots();
+      if (tab === "term" && window._fitTerm) setTimeout(() => window._fitTerm(), 60);
+    }
+    el("tabDiag").onclick = () => switchBottomTab("diag");
+    el("tabSnaps").onclick = () => switchBottomTab("snaps");
+    el("tabTerm").onclick = () => switchBottomTab("term");
 
+    // Embedded Terminal (xterm.js + FitAddon)
+    let _term = null, _fitAddon = null, _termWs = null, _resizeObs = null;
     async function ensureXterm() {
       if (_term) return true;
       try {
@@ -1039,8 +1437,8 @@
         _term = new Terminal({
           cursorBlink: true,
           fontSize: 13,
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-          theme: { background: "#0c0e14", foreground: "#e6e9f2", cursor: "#818cf8" },
+          fontFamily: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
+          theme: { background: "#141311", foreground: "#eeebe2", cursor: "#d95b48" },
         });
         _fitAddon = new FitAddon();
         _term.loadAddon(_fitAddon);
@@ -1063,33 +1461,24 @@
         _resizeObs = new ResizeObserver(() => window._fitTerm());
         _resizeObs.observe(el("termContainer"));
         return true;
-      } catch (e) {
-        el("termStatus").textContent = "Failed to load xterm.js CDN (offline?)";
+      } catch (_) {
+        el("termStatus").textContent = "Could not load xterm.js CDN (offline?)";
         return false;
       }
     }
 
     async function startTerminalSession(agentOverride) {
-      el("tabTerm").click();
-      if (agentOverride !== undefined) {
-        el("termAgentSelect").value = agentOverride;
-      }
-      const ok = await ensureXterm();
-      if (!ok) return;
-      if (_termWs) {
-        _termWs.close();
-        _termWs = null;
-      }
+      switchBottomTab("term");
+      if (agentOverride !== undefined) el("termAgentSelect").value = agentOverride;
+      if (!(await ensureXterm())) return;
+      if (_termWs) { _termWs.close(); _termWs = null; }
       _term.clear();
       _fitAddon.fit();
       const agent = el("termAgentSelect").value;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const qs = new URLSearchParams({
-        cols: String(_term.cols || 100),
-        rows: String(_term.rows || 24),
-      });
+      const qs = new URLSearchParams({ cols: String(_term.cols || 100), rows: String(_term.rows || 24) });
       if (agent) qs.set("agent", agent);
-      el("termStatus").textContent = "connecting...";
+      el("termStatus").textContent = "connecting…";
       _termWs = new WebSocket(`${proto}//${location.host}/ws/terminal?${qs.toString()}`);
       _termWs.binaryType = "arraybuffer";
       _termWs.onopen = () => {
@@ -1098,22 +1487,13 @@
         window._fitTerm();
       };
       _termWs.onmessage = (ev) => {
-        if (ev.data instanceof ArrayBuffer) {
-          _term.write(new Uint8Array(ev.data));
-        } else {
-          _term.write(ev.data);
-        }
+        if (ev.data instanceof ArrayBuffer) _term.write(new Uint8Array(ev.data));
+        else _term.write(ev.data);
       };
-      _termWs.onclose = () => {
-        el("termStatus").textContent = "disconnected";
-      };
+      _termWs.onclose = () => { el("termStatus").textContent = "disconnected"; };
     }
-
     el("termConnectBtn").onclick = () => startTerminalSession();
-    el("termKillBtn").onclick = () => {
-      if (_termWs) { _termWs.close(); _termWs = null; }
-      el("termStatus").textContent = "stopped";
-    };
+    el("termKillBtn").onclick = () => { if (_termWs) { _termWs.close(); _termWs = null; } el("termStatus").textContent = "stopped"; };
 
     el("importPdfBtn").onclick = () => el("pdfUploadInput").click();
     el("pdfUploadInput").onchange = async (e) => {
@@ -1121,7 +1501,7 @@
       if (!file) return;
       const fd = new FormData();
       fd.append("file", file);
-      showToast("Importing reference PDF...");
+      showToast("Importing reference PDF…");
       const res = await fetch("/api/import-pdf", { method: "POST", body: fd });
       if (res.ok) {
         state.hasRefPdf = true;
@@ -1129,7 +1509,7 @@
         setRefPdfControlsVisible(true);
         el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
         updateCompareUI();
-        showToast("Staged! Click AI Clone or hand off to your local agent.");
+        showToast("Staged! Click AI Clone or open a local agent.");
       } else {
         showToast("PDF import failed");
       }
@@ -1137,7 +1517,7 @@
     };
 
     el("diffBtn").onclick = async () => {
-      showToast("Computing visual similarity...");
+      showToast("Computing visual similarity…");
       const res = await fetch("/api/diff?page=1");
       const badge = el("diffScoreBadge");
       if (res.ok) {
@@ -1147,60 +1527,48 @@
         badge.style.color = report.similarity > 0.9 ? "var(--ok)" : "var(--warn)";
         showToast(report.summary);
       } else {
-        const err = await res.text();
-        showToast(err.slice(0, 80));
+        showToast((await res.text()).slice(0, 80));
       }
     };
 
     const agentsDialog = el("agentsDialog");
     async function refreshAgentsDialog() {
       const list = el("installedAgentsList");
-      list.innerHTML = '<div style="color:var(--muted);font-size:12px;">Detecting...</div>';
+      list.innerHTML = '<div style="color:var(--ink-2);font-size:12px;">Detecting…</div>';
       el("mcpInstallStatus").textContent = "";
       const res = await fetch("/api/agents");
-      if (!res.ok) {
-        list.innerHTML = '<div style="color:var(--err);font-size:12px;">Failed to load agents.</div>';
-        return;
-      }
+      if (!res.ok) { list.innerHTML = '<div style="color:var(--err);font-size:12px;">Failed to load agents.</div>'; return; }
       const data = await res.json();
       list.innerHTML = "";
       if (!data.installed || data.installed.length === 0) {
-        list.innerHTML = '<div style="color:var(--muted);font-size:12px;">No known coding agents detected on PATH (checked agy, claude, codex, gemini, opencode, aider, cursor, code).</div>';
+        list.innerHTML = '<div style="color:var(--ink-2);font-size:12px;">No known coding agents detected on PATH.</div>';
         return;
       }
       for (const a of data.installed) {
         const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;";
+        row.className = "agent-row";
         const meta = document.createElement("div");
-        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--muted);font-size:11px;font-family:var(--font-mono);">${escapeHtml(a.binary)} (${escapeHtml(a.kind)})</span>`;
+        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--ink-3);font-size:11px;font-family:var(--font-mono);">${escapeHtml(a.binary)}</span>`;
         const btnWrap = document.createElement("div");
         btnWrap.style.cssText = "display:flex;gap:6px;";
         if (a.kind === "cli") {
           const panelBtn = document.createElement("button");
           panelBtn.textContent = "Open in Panel";
           panelBtn.className = "primary";
-          panelBtn.style.padding = "3px 10px";
-          panelBtn.onclick = () => {
-            agentsDialog.close();
-            startTerminalSession(a.id);
-          };
+          panelBtn.style.padding = "4px 10px";
+          panelBtn.onclick = () => { agentsDialog.close(); startTerminalSession(a.id); };
           btnWrap.appendChild(panelBtn);
         }
         const openBtn = document.createElement("button");
         openBtn.textContent = a.kind === "cli" ? "New Window" : "Open";
-        openBtn.style.padding = "3px 10px";
+        openBtn.style.padding = "4px 10px";
         openBtn.onclick = async () => {
           const r = await fetch("/api/agents/launch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: a.id }),
           });
-          if (r.ok) {
-            const out = await r.json();
-            showToast(out.message);
-          } else {
-            showToast((await r.text()).slice(0, 80));
-          }
+          showToast(r.ok ? (await r.json()).message : (await r.text()).slice(0, 80));
         };
         btnWrap.appendChild(openBtn);
         row.appendChild(meta);
@@ -1211,8 +1579,8 @@
 
     async function installMcpTarget(target) {
       const statusEl = el("mcpInstallStatus");
-      statusEl.style.color = "var(--muted)";
-      statusEl.textContent = `Installing MCP config (${target})...`;
+      statusEl.style.color = "var(--ink-2)";
+      statusEl.textContent = `Installing MCP config (${target})…`;
       const res = await fetch("/api/mcp-install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1229,10 +1597,7 @@
       }
     }
 
-    el("agentsBtn").onclick = () => {
-      agentsDialog.showModal();
-      refreshAgentsDialog();
-    };
+    el("agentsBtn").onclick = () => { agentsDialog.showModal(); refreshAgentsDialog(); };
     el("agentsCloseBtn").onclick = () => agentsDialog.close();
     el("mcpInstallAllBtn").onclick = () => installMcpTarget("all");
     document.querySelectorAll(".mcp-target-btn").forEach((btn) => {
@@ -1246,8 +1611,8 @@
       const provider = el("aiProvider").value;
       const apiKey = el("aiApiKey").value.trim() || null;
       aiDialog.close();
-      showToast(`Cloning PDF via ${provider}...`);
-      setCompileStatus("busy", "cloning...");
+      showToast(`Cloning PDF via ${provider}…`);
+      setCompileStatus("busy", "cloning…");
       const res = await fetch("/api/clone-ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1260,25 +1625,15 @@
         loadSnapshots();
         showToast(`Cloned into main.tex (${data.clone.chars} chars)`);
       } else {
-        const err = await res.text();
         setCompileStatus("err", "clone failed");
-        showToast(err.slice(0, 90));
+        showToast((await res.text()).slice(0, 90));
       }
     };
 
-    el("compareBtn").onclick = () => {
-      state.compareMode = state.compareMode === "off" ? "side" : "off";
-      updateCompareUI();
-    };
-    el("modeBtn").onclick = () => {
-      state.compareMode = state.compareMode === "side" ? "overlay" : "side";
-      updateCompareUI();
-    };
-    el("opacitySlider").oninput = () => {
-      el("refFrame").style.opacity = el("opacitySlider").value;
-    };
+    el("compareBtn").onclick = () => { state.compareMode = state.compareMode === "off" ? "side" : "off"; updateCompareUI(); };
+    el("modeBtn").onclick = () => { state.compareMode = state.compareMode === "side" ? "overlay" : "side"; updateCompareUI(); };
+    el("opacitySlider").oninput = () => { el("refFrame").style.opacity = el("opacitySlider").value; };
 
-    // Boot
     (async () => {
       await loadInfo();
       await loadFiles();
