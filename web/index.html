@@ -914,6 +914,12 @@
           <span>Files</span>
           <span class="engine-tag" id="engineBadge">auto</span>
         </div>
+        <div style="display:flex;gap:4px;padding:8px 8px 0;flex-wrap:wrap;">
+          <button id="newFileBtn" style="padding:3px 8px;font-size:10px;flex:1;justify-content:center;" title="Create a new .tex file">+ New</button>
+          <input type="file" id="assetUploadInput" accept="image/*,application/pdf" class="hidden" />
+          <button id="uploadAssetBtn" style="padding:3px 8px;font-size:10px;flex:1;justify-content:center;" title="Upload image into figures/">↑ Img</button>
+          <button id="templatesBtn" style="padding:3px 8px;font-size:10px;width:100%;justify-content:center;" title="Switch starter template (auto-snapshots main.tex)">Templates</button>
+        </div>
         <div class="file-list" id="fileList"></div>
       </aside>
 
@@ -1011,6 +1017,20 @@
       </div>
     </footer>
   </div>
+
+  <!-- Templates Picker Modal -->
+  <dialog id="templatesDialog">
+    <h3>Templates</h3>
+    <p class="dialog-sub">
+      Apply a starter layout to <code>main.tex</code>. A snapshot of your current file is saved automatically so you can always restore it.
+    </p>
+    <div id="templatesList" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="color:#fff;font-size:12px;">Loading…</div>
+    </div>
+    <div class="dialog-actions">
+      <button id="templatesCloseBtn">Close</button>
+    </div>
+  </dialog>
 
   <!-- Agents & MCP Modal (Royal Blue #324cdf) -->
   <dialog id="agentsDialog">
@@ -1337,6 +1357,24 @@
         canvas.style.width = `${Math.floor(vp.width)}px`;
         canvas.style.height = `${Math.floor(vp.height)}px`;
         sheet.appendChild(canvas);
+        // Double-click PDF proof sheet to jump to corresponding .tex source line (SyncTeX or proportional fallback)
+        sheet.title = "Double-click to jump to source line";
+        sheet.ondblclick = async (ev) => {
+          const rect = sheet.getBoundingClientRect();
+          const ratioY = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+          const xPts = ((ev.clientX - rect.left) / scale).toFixed(1);
+          const yPts = ((ev.clientY - rect.top) / scale).toFixed(1);
+          try {
+            const res = await fetch(`/api/synctex/edit?page=${num}&x=${xPts}&y=${yPts}&ratio_y=${ratioY.toFixed(4)}`);
+            if (res.ok) {
+              const loc = await res.json();
+              if (loc.line) {
+                jumpToLine(loc.line);
+                showToast(`Line ${loc.line} (${loc.mode})`);
+              }
+            }
+          } catch (_) {}
+        };
         frag.appendChild(sheet);
         await page.render({
           canvasContext: canvas.getContext("2d"),
@@ -1548,6 +1586,7 @@
         div.className = "file-item" + (f.path === state.activeFile ? " active" : "");
         const nameSpan = document.createElement("span");
         nameSpan.textContent = f.path;
+        nameSpan.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;";
         div.appendChild(nameSpan);
         if (state.agentTouched.has(f.path)) {
           const badge = document.createElement("span");
@@ -1555,7 +1594,33 @@
           badge.textContent = "edited";
           div.appendChild(badge);
         }
+        if (f.path !== "main.tex") {
+          const delBtn = document.createElement("span");
+          delBtn.textContent = "×";
+          delBtn.title = `Delete ${f.path}`;
+          delBtn.style.cssText = "font-weight:700;padding:0 4px;opacity:0.55;cursor:pointer;";
+          delBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            if (!confirm(`Delete ${f.path}? (A snapshot backup will be saved.)`)) return;
+            const r = await fetch("/api/file?path=" + encodeURIComponent(f.path), { method: "DELETE" });
+            if (r.ok) {
+              showToast(`Deleted ${f.path}`);
+              if (state.activeFile === f.path) await openFile("main.tex", true);
+              else loadFiles();
+              loadSnapshots();
+            }
+          };
+          div.appendChild(delBtn);
+        }
         if (!f.is_binary) div.onclick = () => openFile(f.path);
+        else {
+          div.title = "Click to copy \\includegraphics snippet";
+          div.onclick = () => {
+            const snippet = `\\includegraphics[width=0.8\\linewidth]{${f.path}}`;
+            navigator.clipboard?.writeText(snippet);
+            showToast(`Copied snippet for ${f.path}`);
+          };
+        }
         box.appendChild(div);
       }
     }
@@ -1941,6 +2006,80 @@
         statusEl.textContent = await res.text();
       }
     }
+
+    el("newFileBtn").onclick = async () => {
+      const name = prompt("New file path (e.g. sections/intro.tex or notes.tex):", "sections/section1.tex");
+      if (!name || !name.trim()) return;
+      const res = await fetch("/api/file/new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: name.trim() }),
+      });
+      if (res.ok) {
+        await loadFiles();
+        await openFile(name.trim(), true);
+        showToast(`Created ${name.trim()}`);
+      } else {
+        showToast((await res.text()).slice(0, 80));
+      }
+    };
+
+    el("uploadAssetBtn").onclick = () => el("assetUploadInput").click();
+    el("assetUploadInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload-asset", { method: "POST", body: fd });
+      if (res.ok) {
+        const data = await res.json();
+        navigator.clipboard?.writeText(data.snippet);
+        await loadFiles();
+        showToast(`Uploaded ${data.path} (snippet copied)`);
+      } else {
+        showToast("Asset upload failed");
+      }
+      e.target.value = "";
+    };
+
+    const templatesDialog = el("templatesDialog");
+    el("templatesCloseBtn").onclick = () => templatesDialog.close();
+    el("templatesBtn").onclick = async () => {
+      templatesDialog.showModal();
+      const list = el("templatesList");
+      list.innerHTML = '<div style="color:#fff;font-size:12px;">Loading…</div>';
+      const res = await fetch("/api/templates");
+      if (!res.ok) return;
+      const items = await res.json();
+      list.innerHTML = "";
+      for (const t of items) {
+        const row = document.createElement("div");
+        row.className = "agent-row";
+        row.innerHTML = `<div><strong style="text-transform:uppercase;">${escapeHtml(t.name)}</strong><div style="font-size:11.5px;color:#444;">${escapeHtml(t.description)}</div></div>`;
+        const btn = document.createElement("button");
+        btn.textContent = "Apply";
+        btn.className = "primary";
+        btn.onclick = async () => {
+          if (!confirm(`Replace main.tex with the "${t.name}" template? (Current file is snapshotted.)`)) return;
+          templatesDialog.close();
+          setCompileStatus("busy", "typesetting");
+          const r = await fetch("/api/apply-template", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ template: t.name }),
+          });
+          if (r.ok) {
+            const out = await r.json();
+            await openFile("main.tex", true);
+            if (out.compile) handleCompileResult(out.compile);
+            loadSnapshots();
+            showToast(`Applied ${t.name} template`);
+          }
+        };
+        row.appendChild(btn);
+        list.appendChild(row);
+      }
+    };
 
     el("agentsBtn").onclick = () => { agentsDialog.showModal(); refreshAgentsDialog(); };
     el("agentsCloseBtn").onclick = () => agentsDialog.close();

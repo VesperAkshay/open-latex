@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex};
 
-use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, terminal};
+use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, templates, terminal};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const FONT_JAKARTA_500: &[u8] = include_bytes!("../web/fonts/plus-jakarta-500.woff2");
@@ -139,7 +139,13 @@ pub async fn run_server(
         .route("/fonts/jetbrains-mono-600.woff2", get(|| serve_font(FONT_JB_MONO_600)))
         .route("/api/info", get(api_info))
         .route("/api/files", get(api_files))
-        .route("/api/file", get(api_read_file).put(api_save_file))
+        .route("/api/file", get(api_read_file).put(api_save_file).delete(api_delete_file))
+        .route("/api/file/new", post(api_new_file))
+        .route("/api/file/rename", post(api_rename_file))
+        .route("/api/upload-asset", post(api_upload_asset))
+        .route("/api/templates", get(api_templates))
+        .route("/api/apply-template", post(api_apply_template))
+        .route("/api/synctex/edit", get(api_synctex_edit))
         .route("/api/compile", post(api_compile))
         .route("/api/warmup", post(api_warmup))
         .route("/api/status", get(api_status))
@@ -279,6 +285,198 @@ async fn api_save_file(
     }
 
     Json(json!({ "saved": true })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct NewFileRequest {
+    path: String,
+    #[serde(default)]
+    content: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RenameFileRequest {
+    from: String,
+    to: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApplyTemplateRequest {
+    template: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SynctexQuery {
+    page: u32,
+    #[serde(default)]
+    ratio_y: f64, // 0.0 (top) to 1.0 (bottom) fallback for proportional jump
+    #[serde(default)]
+    x: f64,
+    #[serde(default)]
+    y: f64,
+}
+
+async fn api_new_file(
+    State(state): State<AppState>,
+    Json(req): Json<NewFileRequest>,
+) -> Response {
+    let full = match project::resolve_safe_path(&state.root, &req.path) {
+        Ok(p) => p,
+        Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    };
+    if full.exists() {
+        return (StatusCode::CONFLICT, format!("File already exists: {}", req.path)).into_response();
+    }
+    let starter = if req.content.is_empty() && req.path.ends_with(".tex") {
+        "% New section\n\\section{Untitled Section}\n\n".to_string()
+    } else {
+        req.content
+    };
+    match project::write_text_file(&state.root, &req.path, &starter) {
+        Ok(()) => {
+            let _ = state
+                .tx
+                .send(json!({ "type": "file_changed", "files": [req.path] }).to_string());
+            Json(json!({ "created": true, "path": req.path })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn api_delete_file(State(state): State<AppState>, Query(q): Query<FileQuery>) -> Response {
+    let _ = snapshots::create_snapshot(&state.root, &q.path, "before-delete");
+    match project::delete_file(&state.root, &q.path) {
+        Ok(()) => {
+            let _ = state
+                .tx
+                .send(json!({ "type": "file_changed", "files": [] }).to_string());
+            Json(json!({ "deleted": true, "path": q.path })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn api_rename_file(
+    State(state): State<AppState>,
+    Json(req): Json<RenameFileRequest>,
+) -> Response {
+    match project::rename_file(&state.root, &req.from, &req.to) {
+        Ok(()) => {
+            let _ = state
+                .tx
+                .send(json!({ "type": "file_changed", "files": [req.to] }).to_string());
+            Json(json!({ "renamed": true, "from": req.from, "to": req.to })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn api_upload_asset(State(state): State<AppState>, mut multipart: Multipart) -> Response {
+    let figures_dir = state.root.join("figures");
+    if let Err(e) = fs::create_dir_all(&figures_dir) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+    }
+    while let Ok(Some(field)) = multipart.next_field().await {
+        if field.name() == Some("file") {
+            let raw_name = field
+                .file_name()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "asset.png".to_string());
+            let clean_name = std::path::Path::new(&raw_name)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("asset.png")
+                .to_string();
+            let bytes = match field.bytes().await {
+                Ok(b) => b,
+                Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+            };
+            let dest = figures_dir.join(&clean_name);
+            if let Err(e) = fs::write(&dest, &bytes) {
+                return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+            }
+            let rel = format!("figures/{clean_name}");
+            let _ = state
+                .tx
+                .send(json!({ "type": "file_changed", "files": [rel] }).to_string());
+            return Json(json!({
+                "uploaded": true,
+                "path": rel,
+                "snippet": format!("\\includegraphics[width=0.8\\linewidth]{{{rel}}}")
+            }))
+            .into_response();
+        }
+    }
+    (StatusCode::BAD_REQUEST, "No multipart field named 'file' found.").into_response()
+}
+
+async fn api_templates() -> Response {
+    let list: Vec<_> = templates::TEMPLATES
+        .iter()
+        .map(|(name, desc)| json!({ "name": name, "description": desc }))
+        .collect();
+    Json(list).into_response()
+}
+
+async fn api_apply_template(
+    State(state): State<AppState>,
+    Json(req): Json<ApplyTemplateRequest>,
+) -> Response {
+    let Some(tex) = templates::template_main_tex(&req.template) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("Unknown template: {}", req.template),
+        )
+            .into_response();
+    };
+    let _ = snapshots::create_snapshot(&state.root, &state.main_tex, "before-template");
+    if let Err(e) = project::write_text_file(&state.root, &state.main_tex, tex) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+    }
+    let compile = trigger_compile(state).await;
+    Json(json!({ "applied": true, "template": req.template, "compile": compile })).into_response()
+}
+
+async fn api_synctex_edit(
+    State(state): State<AppState>,
+    Query(q): Query<SynctexQuery>,
+) -> Response {
+    // 1. Prefer native `synctex edit` CLI if installed on the system
+    if let Some(synctex_bin) = compiler::find_binary("synctex") {
+        let pdf = project::output_pdf_path(&state.root, &state.main_tex);
+        if pdf.exists() {
+            let input_spec = format!("{}:{}:{}:{}", q.page, q.x.round() as i64, q.y.round() as i64, pdf.display());
+            if let Ok(out) = std::process::Command::new(synctex_bin)
+                .args(["edit", "-o", &input_spec])
+                .output()
+            {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let mut file = None;
+                let mut line = None;
+                for l in stdout.lines() {
+                    if let Some(rest) = l.strip_prefix("Input:") {
+                        file = Some(rest.trim().to_string());
+                    } else if let Some(rest) = l.strip_prefix("Line:") {
+                        line = rest.trim().parse::<u32>().ok();
+                    }
+                }
+                if let Some(ln) = line {
+                    return Json(json!({ "mode": "synctex", "file": file, "line": ln })).into_response();
+                }
+            }
+        }
+    }
+
+    // 2. Graceful proportional fallback (double-click on PDF maps to approx source line)
+    let line = match project::read_text_file(&state.root, &state.main_tex) {
+        Ok(text) => {
+            let total = text.lines().count().max(1);
+            let frac = q.ratio_y.clamp(0.0, 1.0);
+            ((frac * (total.saturating_sub(1) as f64)).round() as u32) + 1
+        }
+        Err(_) => 1,
+    };
+    Json(json!({ "mode": "approx", "file": state.main_tex, "line": line })).into_response()
 }
 
 async fn api_compile(State(state): State<AppState>) -> Json<compiler::CompileResult> {

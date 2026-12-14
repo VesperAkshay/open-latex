@@ -175,3 +175,29 @@ pub fn output_pdf_path(root: &Path, main_tex: &str) -> PathBuf {
         .unwrap_or("main");
     root.join("build").join(format!("{stem}.pdf"))
 }
+
+pub fn delete_file(root: &Path, rel: &str) -> Result<()> {
+    let full = resolve_safe_path(root, rel)?;
+    if !full.is_file() {
+        bail!("File not found: {rel}");
+    }
+    fs::remove_file(&full).with_context(|| format!("Failed to delete file: {}", full.display()))?;
+    Ok(())
+}
+
+pub fn rename_file(root: &Path, from: &str, to: &str) -> Result<()> {
+    let src = resolve_safe_path(root, from)?;
+    let dst = resolve_safe_path(root, to)?;
+    if !src.is_file() {
+        bail!("Source file not found: {from}");
+    }
+    if dst.exists() {
+        bail!("Destination already exists: {to}");
+    }
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::rename(&src, &dst)
+        .with_context(|| format!("Failed to rename {} to {}", src.display(), dst.display()))?;
+    Ok(())
+}
