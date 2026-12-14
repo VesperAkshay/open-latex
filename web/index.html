@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>open-latex — Local LaTeX Editor</title>
+  <!-- Optional KaTeX for instant math equation preview (graceful fallback when offline) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <style>
     :root {
       --bg: #0f1117;
@@ -17,6 +20,11 @@
       --ok: #22c55e;
       --warn: #f59e0b;
       --err: #ef4444;
+      --tok-cmd: #93c5fd;
+      --tok-comment: #64748b;
+      --tok-math: #86efac;
+      --tok-brace: #c4b5fd;
+      --tok-env: #fcd34d;
       --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -35,15 +43,13 @@
 
     .app {
       display: grid;
-      grid-template-rows: 46px 1fr 170px;
+      grid-template-rows: 46px 1fr 180px;
       height: 100vh;
     }
-
     .app.diag-collapsed {
-      grid-template-rows: 46px 1fr 32px;
+      grid-template-rows: 46px 1fr 34px;
     }
 
-    /* Header */
     header {
       display: flex;
       align-items: center;
@@ -53,278 +59,218 @@
       border-bottom: 1px solid var(--border);
       gap: 10px;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
     .logo {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
+      width: 24px; height: 24px; border-radius: 6px;
       background: linear-gradient(135deg, #6366f1, #8b5cf6);
-      display: grid;
-      place-items: center;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      color: white;
+      display: grid; place-items: center;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: #fff;
     }
-    .project-name {
-      color: var(--muted);
-      font-weight: 400;
-    }
-    .toolbar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .project-name { color: var(--muted); font-weight: 400; }
+    .toolbar { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; }
+
     .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--muted); white-space: nowrap;
     }
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--muted);
-    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
     .dot.busy { background: var(--warn); }
 
     button {
-      font: inherit;
-      color: var(--text);
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 5px 11px;
-      cursor: pointer;
-      transition: background 0.12s, border-color 0.12s;
-      white-space: nowrap;
+      font: inherit; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 10px; cursor: pointer;
+      transition: background 0.12s, border-color 0.12s; white-space: nowrap;
     }
-    button:hover {
-      background: #283044;
-      border-color: #3d4862;
-    }
-    button.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-      font-weight: 500;
-    }
-    button.primary:hover {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-    }
-    button.active {
-      border-color: var(--accent);
-      background: rgba(99, 102, 241, 0.18);
-    }
+    button:hover { background: #283044; border-color: #3d4862; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+    button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button.active { border-color: var(--accent); background: rgba(99, 102, 241, 0.2); }
 
-    /* Main Split Workspace */
     main {
       display: grid;
-      grid-template-columns: 200px 1fr 1fr;
+      grid-template-columns: 195px 1fr 1fr;
       min-height: 0;
     }
 
     aside.files {
       background: var(--surface);
       border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
+      display: flex; flex-direction: column; min-height: 0;
     }
     .pane-title {
-      height: 32px;
-      padding: 0 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
+      height: 32px; padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--muted);
+      background: var(--surface); border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
-    .file-list {
-      overflow-y: auto;
-      padding: 6px;
-      flex: 1;
-    }
+    .file-list { overflow-y: auto; padding: 6px; flex: 1; }
     .file-item {
-      padding: 6px 8px;
-      border-radius: 5px;
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      color: var(--muted);
-      font-family: var(--font-mono);
-      font-size: 12px;
+      padding: 6px 8px; border-radius: 5px; cursor: pointer;
+      color: var(--muted); font-family: var(--font-mono); font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
     }
     .file-item:hover { background: var(--surface-2); color: var(--text); }
     .file-item.active { background: rgba(99, 102, 241, 0.2); color: #fff; }
+    .agent-badge {
+      font-size: 9px; padding: 1px 4px; border-radius: 3px;
+      background: rgba(34, 197, 94, 0.2); color: var(--ok);
+      font-family: var(--font-sans); font-weight: 600;
+    }
 
-    /* Editor Pane */
+    /* Editor Pane with Syntax Highlight Overlay */
     .editor-pane {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      border-right: 1px solid var(--border);
-      position: relative;
+      display: flex; flex-direction: column; min-width: 0; min-height: 0;
+      border-right: 1px solid var(--border); position: relative;
     }
     .editor-wrap {
-      display: flex;
-      flex: 1;
-      min-height: 0;
-      background: var(--bg);
+      display: flex; flex: 1; min-height: 0; background: var(--bg); position: relative;
     }
     .gutter {
-      width: 48px;
-      padding: 12px 8px 12px 0;
-      text-align: right;
-      font-family: var(--font-mono);
-      font-size: 13px;
-      line-height: 1.55;
-      color: #525d78;
-      background: #12151d;
-      border-right: 1px solid var(--border);
-      overflow: hidden;
-      user-select: none;
-      white-space: pre;
+      width: 46px; padding: 12px 8px 12px 0; text-align: right;
+      font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
+      color: #525d78; background: #12151d; border-right: 1px solid var(--border);
+      overflow: hidden; user-select: none; white-space: pre; flex-shrink: 0;
+    }
+    .code-stack {
+      position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden;
+    }
+    pre#highlight, textarea#editor {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      margin: 0; padding: 12px 14px;
+      border: 0; outline: none; resize: none;
+      font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
+      tab-size: 2; white-space: pre; overflow: auto;
+      background: transparent;
+    }
+    pre#highlight {
+      pointer-events: none; color: var(--text); z-index: 1;
     }
     textarea#editor {
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      padding: 12px 14px;
-      border: 0;
-      outline: none;
-      resize: none;
-      background: transparent;
-      color: var(--text);
-      font-family: var(--font-mono);
-      font-size: 13px;
-      line-height: 1.55;
-      tab-size: 2;
-      white-space: pre;
-      overflow: auto;
+      color: transparent; caret-color: #fff; z-index: 2;
+    }
+    textarea#editor::selection {
+      background: rgba(99, 102, 241, 0.35);
     }
 
-    .toast {
-      position: absolute;
-      bottom: 12px;
-      right: 14px;
-      background: rgba(30, 35, 48, 0.96);
-      border: 1px solid var(--accent);
-      color: var(--text);
+    .tok-cmd { color: var(--tok-cmd); }
+    .tok-comment { color: var(--tok-comment); font-style: italic; }
+    .tok-math { color: var(--tok-math); }
+    .tok-brace { color: var(--tok-brace); }
+    .tok-env { color: var(--tok-env); }
+
+    /* Instant Math Preview Bar */
+    .math-preview {
+      border-top: 1px solid var(--border);
+      background: #12151e;
       padding: 6px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s;
+      display: flex; align-items: center; gap: 10px;
+      min-height: 36px; overflow-x: auto; flex-shrink: 0;
+    }
+    .math-label {
+      font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--accent-hover); font-weight: 600; flex-shrink: 0;
+    }
+    #mathRender {
+      color: var(--text); font-size: 14px; white-space: nowrap;
+    }
+
+    /* Autocomplete Popup */
+    .ac-menu {
+      position: absolute; z-index: 20;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 6px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      min-width: 220px; max-height: 200px; overflow-y: auto;
+      padding: 4px;
+    }
+    .ac-item {
+      padding: 5px 8px; border-radius: 4px; cursor: pointer;
+      display: flex; justify-content: space-between; gap: 12px;
+      font-family: var(--font-mono); font-size: 12px;
+    }
+    .ac-item.selected { background: var(--accent); color: #fff; }
+    .ac-hint { color: var(--muted); font-family: var(--font-sans); font-size: 11px; }
+    .ac-item.selected .ac-hint { color: rgba(255,255,255,0.85); }
+
+    .toast {
+      position: absolute; bottom: 46px; right: 14px; z-index: 15;
+      background: rgba(30, 35, 48, 0.96); border: 1px solid var(--accent);
+      color: var(--text); padding: 6px 12px; border-radius: 6px;
+      font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
     }
     .toast.show { opacity: 1; }
 
     /* Preview Pane */
     .preview-pane {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      background: #0b0d12;
+      display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0b0d12;
     }
     .preview-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      text-transform: none;
-      letter-spacing: 0;
-      font-weight: 400;
+      display: flex; align-items: center; gap: 6px;
+      text-transform: none; letter-spacing: 0; font-weight: 400;
     }
-    .preview-body {
-      position: relative;
-      flex: 1;
-      min-height: 0;
-      display: flex;
-    }
-    .pdf-frame {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: #1c202a;
-    }
-    .compare-side .pdf-frame {
-      width: 50%;
-      border-right: 1px solid var(--border);
-    }
-    .compare-overlay .pdf-ref {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
+    .preview-body { position: relative; flex: 1; min-height: 0; display: flex; }
+    .pdf-frame { width: 100%; height: 100%; border: 0; background: #1c202a; }
+    .compare-side .pdf-frame { width: 50%; border-right: 1px solid var(--border); }
+    .compare-overlay .pdf-ref { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .empty-state {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      color: var(--muted);
-      text-align: center;
-      padding: 24px;
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: var(--muted); text-align: center; padding: 24px;
     }
     .hidden { display: none !important; }
 
-    /* Diagnostics Drawer */
-    footer.diagnostics {
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
+    /* Bottom Drawer: Diagnostics + Snapshots */
+    footer.bottom-panel {
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
     }
-    .diag-list {
-      overflow-y: auto;
-      padding: 6px 12px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      flex: 1;
+    .tab-bar {
+      height: 34px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px; border-bottom: 1px solid var(--border); flex-shrink: 0;
     }
-    .diag-item {
-      padding: 4px 6px;
-      border-radius: 4px;
-      display: flex;
-      gap: 10px;
-      cursor: pointer;
+    .tabs { display: flex; gap: 4px; }
+    .tab {
+      background: transparent; border: 1px solid transparent;
+      padding: 4px 10px; font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
     }
-    .diag-item:hover { background: var(--surface-2); }
+    .tab.active { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .panel-body {
+      overflow-y: auto; padding: 6px 12px; font-family: var(--font-mono);
+      font-size: 12px; flex: 1;
+    }
+    .diag-item, .snap-item {
+      padding: 4px 6px; border-radius: 4px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .diag-item { justify-content: flex-start; cursor: pointer; }
+    .diag-item:hover, .snap-item:hover { background: var(--surface-2); }
     .diag-sev-error { color: var(--err); font-weight: 600; }
     .diag-sev-warning { color: var(--warn); font-weight: 600; }
-    .diag-log {
-      color: var(--muted);
-      white-space: pre-wrap;
-      margin: 4px 0 0;
-      font-size: 11px;
+    .diag-log { color: var(--muted); white-space: pre-wrap; margin: 4px 0 0; font-size: 11px; }
+
+    /* Modal Dialog */
+    dialog {
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px; width: min(440px, 92vw);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
     }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+    dialog h3 { margin: 0 0 8px; font-size: 15px; }
+    dialog label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
+    dialog select, dialog input[type="password"] {
+      width: 100%; padding: 7px 10px; border-radius: 6px;
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      font: inherit;
+    }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   </style>
 </head>
 <body>
@@ -345,8 +291,12 @@
           <span id="compileText">idle</span>
         </span>
         <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" />
-        <button id="importPdfBtn" title="Upload a reference PDF to stage for PDF-to-LaTeX cloning">Import PDF</button>
+        <button id="importPdfBtn" title="Upload a reference PDF to clone">Import PDF</button>
+        <button id="aiCloneBtn" class="hidden" title="Clone staged PDF using Gemini / Anthropic / OpenAI API key">AI Clone</button>
+        <button id="diffBtn" class="hidden" title="Check visual similarity score vs reference PDF">Diff</button>
         <button id="compareBtn" class="hidden" title="Compare compiled PDF with reference PDF">Compare</button>
+        <button id="agentsBtn" title="Install MCP for all agents and launch installed local coding agents">Agents & MCP</button>
+        <button id="warmupBtn" title="Pre-download common .sty packages once so future compiles take ~0.5s">Cache .sty</button>
         <button id="compileBtn" class="primary" title="Save and compile (Ctrl/Cmd+S)">Compile</button>
       </div>
     </header>
@@ -355,7 +305,7 @@
       <aside class="files">
         <div class="pane-title">
           <span>Files</span>
-          <span id="engineBadge" style="font-family: var(--font-mono); font-weight: 400;">auto</span>
+          <span id="engineBadge" style="font-family:var(--font-mono);font-weight:400;">auto</span>
         </div>
         <div class="file-list" id="fileList"></div>
       </aside>
@@ -367,7 +317,15 @@
         </div>
         <div class="editor-wrap">
           <div class="gutter" id="gutter">1</div>
-          <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+          <div class="code-stack">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+            <div class="ac-menu hidden" id="acMenu"></div>
+          </div>
+        </div>
+        <div class="math-preview hidden" id="mathBar">
+          <span class="math-label">Math</span>
+          <div id="mathRender"></div>
         </div>
         <div class="toast" id="toast"></div>
       </section>
@@ -376,11 +334,12 @@
         <div class="pane-title">
           <span>PDF Preview</span>
           <div class="preview-controls">
+            <span id="diffScoreBadge" class="pill hidden" style="padding:2px 8px;font-size:11px;"></span>
             <label id="overlayControl" class="hidden" style="display:flex;align-items:center;gap:4px;">
               Ref opacity
               <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="0.4" style="width:70px;" />
             </label>
-            <button id="modeBtn" class="hidden" style="padding:2px 7px;font-size:11px;">Side-by-side</button>
+            <button id="modeBtn" class="hidden" style="padding:2px 7px;font-size:11px;">Overlay</button>
           </div>
         </div>
         <div class="preview-body" id="previewBody">
@@ -396,45 +355,287 @@
       </section>
     </main>
 
-    <footer class="diagnostics">
-      <div class="pane-title" style="cursor:pointer;" id="diagToggle">
-        <span id="diagTitle">Diagnostics (0)</span>
-        <span style="text-transform:none;font-weight:400;">Click to toggle</span>
+    <footer class="bottom-panel">
+      <div class="tab-bar">
+        <div class="tabs">
+          <button class="tab active" id="tabDiag">Diagnostics (0)</button>
+          <button class="tab" id="tabSnaps">Snapshots (0)</button>
+        </div>
+        <button id="diagToggle" style="padding:2px 8px;font-size:11px;">Toggle</button>
       </div>
-      <div class="diag-list" id="diagList">
+      <div class="panel-body" id="diagList">
         <div style="color:var(--muted);padding:4px 0;">Ready.</div>
+      </div>
+      <div class="panel-body hidden" id="snapList">
+        <div style="color:var(--muted);padding:4px 0;">No snapshots yet. Saves and agent edits are backed up automatically.</div>
       </div>
     </footer>
   </div>
 
+  <!-- Agents & MCP Dialog -->
+  <dialog id="agentsDialog" style="width:min(520px, 94vw);">
+    <h3>Agents &amp; MCP Setup</h3>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 10px;">
+      Install the built-in <code>open-latex</code> MCP server into your coding agents with one click, or launch an installed agent right inside this project folder.
+    </p>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button id="mcpInstallAllBtn" class="primary">Install MCP for All</button>
+      <button class="mcp-target-btn" data-target="claude">Claude Code</button>
+      <button class="mcp-target-btn" data-target="cursor">Cursor</button>
+      <button class="mcp-target-btn" data-target="antigravity">Antigravity</button>
+    </div>
+    <div id="mcpInstallStatus" style="font-family:var(--font-mono);font-size:11px;color:var(--ok);margin-bottom:12px;white-space:pre-wrap;"></div>
+
+    <div style="border-top:1px solid var(--border);padding-top:10px;">
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">
+        Installed Local Coding Agents
+      </div>
+      <div id="installedAgentsList" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="color:var(--muted);font-size:12px;">Detecting...</div>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button id="agentsCloseBtn">Close</button>
+    </div>
+  </dialog>
+
+  <!-- BYO Vision API Clone Dialog -->
+  <dialog id="aiCloneDialog">
+    <h3>AI PDF-to-LaTeX Clone</h3>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 8px;">
+      Converts the staged reference PDF directly into <code>main.tex</code> (auto-snapshots your previous file first). Leave API key blank if already set in your env var.
+    </p>
+    <label for="aiProvider">Provider</label>
+    <select id="aiProvider">
+      <option value="gemini">Google Gemini (gemini-2.5-flash / GEMINI_API_KEY)</option>
+      <option value="anthropic">Anthropic Claude (claude-sonnet-4 / ANTHROPIC_API_KEY)</option>
+      <option value="openai">OpenAI (gpt-4.1 / OPENAI_API_KEY)</option>
+    </select>
+    <label for="aiApiKey">API Key (optional override)</label>
+    <input type="password" id="aiApiKey" placeholder="Uses env var if blank" />
+    <div class="dialog-actions">
+      <button id="aiCancelBtn">Cancel</button>
+      <button id="aiRunBtn" class="primary">Generate LaTeX</button>
+    </div>
+  </dialog>
+
   <script>
+    const BASE_COMMANDS = [
+      ["\\section{", "Section heading"],
+      ["\\subsection{", "Subsection heading"],
+      ["\\textbf{", "Bold text"],
+      ["\\textit{", "Italic text"],
+      ["\\emph{", "Emphasized text"],
+      ["\\begin{equation}\n  \n\\end{equation}", "Numbered equation"],
+      ["\\begin{align}\n  \n\\end{align}", "Aligned equations"],
+      ["\\begin{itemize}\n  \\item \n\\end{itemize}", "Bullet list"],
+      ["\\begin{enumerate}\n  \\item \n\\end{enumerate}", "Numbered list"],
+      ["\\begin{table}[h]\n  \\centering\n  \\begin{tabular}{lc}\n    \\toprule\n    A & B \\\\\n    \\midrule\n    1 & 2 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}", "Booktabs table"],
+      ["\\frac{}{}", "Fraction"],
+      ["\\sqrt{}", "Square root"],
+      ["\\sum_{}^{}", "Summation"],
+      ["\\int_{}^{}", "Integral"],
+      ["\\lim_{}", "Limit"],
+      ["\\mathbb{}", "Blackboard bold"],
+      ["\\mathcal{}", "Calligraphic"],
+      ["\\alpha", "Greek alpha"],
+      ["\\beta", "Greek beta"],
+      ["\\gamma", "Greek gamma"],
+      ["\\theta", "Greek theta"],
+      ["\\lambda", "Greek lambda"],
+      ["\\sigma", "Greek sigma"],
+      ["\\nabla", "Gradient"],
+      ["\\infty", "Infinity"],
+      ["\\ref{", "Reference label"],
+      ["\\eqref{", "Equation reference"],
+      ["\\cite{", "BibTeX citation"],
+      ["\\label{", "Define label"],
+      ["\\usepackage{}", "Load package"],
+    ];
+
     const state = {
       activeFile: "main.tex",
       files: [],
+      agentTouched: new Set(),
       dirty: false,
       lastSavedContent: "",
       hasRefPdf: false,
-      compareMode: "off", // off | side | overlay
+      compareMode: "off",
       autoTimer: null,
+      acItems: [],
+      acIndex: 0,
+      acStart: 0,
+      bottomTab: "diag",
     };
 
     const el = (id) => document.getElementById(id);
     const editor = el("editor");
+    const highlightEl = el("highlight");
     const gutter = el("gutter");
+    const acMenu = el("acMenu");
 
     function showToast(msg) {
       const t = el("toast");
       t.textContent = msg;
       t.classList.add("show");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => t.classList.remove("show"), 2600);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2800);
     }
 
-    function updateGutter() {
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function highlightLatex(src) {
+      const lines = src.split("\n");
+      return lines.map((line) => {
+        // Split off unescaped % comment
+        let commentIdx = -1;
+        for (let i = 0; i < line.length; i++) {
+          if (line[i] === "%" && (i === 0 || line[i - 1] !== "\\")) {
+            commentIdx = i;
+            break;
+          }
+        }
+        const codePart = commentIdx >= 0 ? line.slice(0, commentIdx) : line;
+        const commentPart = commentIdx >= 0 ? line.slice(commentIdx) : "";
+
+        let html = escapeHtml(codePart)
+          .replace(/(\$(?:[^$]|\\\$)*\$)/g, '<span class="tok-math">$1</span>')
+          .replace(/(\\(?:begin|end)\{[^}]*\})/g, '<span class="tok-env">$1</span>')
+          .replace(/(\\[a-zA-Z@]+\*?)/g, '<span class="tok-cmd">$1</span>')
+          .replace(/([{}[\]])/g, '<span class="tok-brace">$1</span>');
+
+        if (commentPart) {
+          html += `<span class="tok-comment">${escapeHtml(commentPart)}</span>`;
+        }
+        return html;
+      }).join("\n") + "\n";
+    }
+
+    function syncEditorVisuals() {
+      highlightEl.innerHTML = highlightLatex(editor.value);
       const lines = editor.value.split("\n").length;
       let out = "";
       for (let i = 1; i <= lines; i++) out += i + "\n";
       gutter.textContent = out;
+      updateMathPreview();
+    }
+
+    function syncScroll() {
+      highlightEl.scrollTop = editor.scrollTop;
+      highlightEl.scrollLeft = editor.scrollLeft;
+      gutter.scrollTop = editor.scrollTop;
+    }
+
+    function extractMathAtCursor() {
+      const text = editor.value;
+      const pos = editor.selectionStart || 0;
+      const patterns = [
+        /\\\[([\s\S]*?)\\\]/g,
+        /\$\$([\s\S]*?)\$\$/g,
+        /\\begin\{equation\*?\}([\s\S]*?)\\end\{equation\*?\}/g,
+        /\\begin\{align\*?\}([\s\S]*?)\\end\{align\*?\}/g,
+        /(?<!\\)\$([^$\n]+?)\$/g,
+      ];
+      for (const re of patterns) {
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          if (pos >= m.index && pos <= m.index + m[0].length) {
+            return m[1].trim();
+          }
+        }
+      }
+      return null;
+    }
+
+    function updateMathPreview() {
+      const tex = extractMathAtCursor();
+      const bar = el("mathBar");
+      const out = el("mathRender");
+      if (!tex) {
+        bar.classList.add("hidden");
+        return;
+      }
+      bar.classList.remove("hidden");
+      if (window.katex && typeof window.katex.render === "function") {
+        try {
+          window.katex.render(tex, out, { throwOnError: false, displayMode: false });
+          return;
+        } catch (_) {}
+      }
+      out.textContent = tex;
+    }
+
+    function buildDynamicSuggestions() {
+      const text = editor.value;
+      const dynamic = [];
+      for (const m of text.matchAll(/\\label\{([^}]+)\}/g)) {
+        dynamic.push([`\\ref{${m[1]}}`, "Project label"]);
+      }
+      for (const m of text.matchAll(/\\bibitem\{([^}]+)\}/g)) {
+        dynamic.push([`\\cite{${m[1]}}`, "Project citation"]);
+      }
+      return [...dynamic, ...BASE_COMMANDS];
+    }
+
+    function updateAutocomplete() {
+      const pos = editor.selectionStart;
+      const before = editor.value.slice(0, pos);
+      const match = before.match(/(\\[a-zA-Z]*)$/);
+      if (!match || match[1].length < 2) {
+        hideAutocomplete();
+        return;
+      }
+      const prefix = match[1];
+      const all = buildDynamicSuggestions();
+      const items = all.filter(([cmd]) => cmd.startsWith(prefix)).slice(0, 8);
+      if (items.length === 0) {
+        hideAutocomplete();
+        return;
+      }
+      state.acItems = items;
+      state.acIndex = 0;
+      state.acStart = pos - prefix.length;
+      renderAutocomplete();
+    }
+
+    function renderAutocomplete() {
+      acMenu.innerHTML = "";
+      state.acItems.forEach(([cmd, hint], idx) => {
+        const div = document.createElement("div");
+        div.className = "ac-item" + (idx === state.acIndex ? " selected" : "");
+        const shortCmd = cmd.split("\n")[0];
+        div.innerHTML = `<span>${escapeHtml(shortCmd)}</span><span class="ac-hint">${escapeHtml(hint)}</span>`;
+        div.onmousedown = (e) => {
+          e.preventDefault();
+          acceptAutocomplete(idx);
+        };
+        acMenu.appendChild(div);
+      });
+      acMenu.style.top = "40px";
+      acMenu.style.left = "20px";
+      acMenu.classList.remove("hidden");
+    }
+
+    function hideAutocomplete() {
+      acMenu.classList.add("hidden");
+      state.acItems = [];
+    }
+
+    function acceptAutocomplete(idx) {
+      const item = state.acItems[idx];
+      if (!item) return;
+      const insert = item[0];
+      const after = editor.value.slice(editor.selectionStart);
+      editor.value = editor.value.slice(0, state.acStart) + insert + after;
+      const newPos = state.acStart + insert.length;
+      editor.selectionStart = editor.selectionEnd = newPos;
+      hideAutocomplete();
+      syncEditorVisuals();
+      setDirty(editor.value !== state.lastSavedContent);
     }
 
     function setDirty(flag) {
@@ -444,21 +645,19 @@
     }
 
     function setCompileStatus(status, label) {
-      const dot = el("compileDot");
-      dot.className = "dot " + (status || "");
+      el("compileDot").className = "dot " + (status || "");
       el("compileText").textContent = label;
     }
 
     function refreshPdf() {
-      const frame = el("pdfFrame");
-      frame.src = "/api/pdf?t=" + Date.now();
+      el("pdfFrame").src = "/api/pdf?t=" + Date.now();
       el("emptyPdf").classList.add("hidden");
     }
 
     function renderDiagnostics(result) {
       const list = el("diagList");
       const diags = (result && result.diagnostics) || [];
-      el("diagTitle").textContent = `Diagnostics (${diags.length})`;
+      el("tabDiag").textContent = `Diagnostics (${diags.length})`;
       list.innerHTML = "";
 
       if (diags.length === 0) {
@@ -474,10 +673,8 @@
           const row = document.createElement("div");
           row.className = "diag-item";
           const loc = d.file ? `${d.file}${d.line ? ":" + d.line : ""}` : (d.line ? `line ${d.line}` : "compiler");
-          row.innerHTML = `<span class="diag-sev-${d.severity}">${d.severity.toUpperCase()}</span><span style="color:var(--muted)">${loc}</span><span>${d.message.replace(/</g, "&lt;")}</span>`;
-          row.onclick = () => {
-            if (d.line) jumpToLine(d.line);
-          };
+          row.innerHTML = `<span class="diag-sev-${d.severity}">${d.severity.toUpperCase()}</span><span style="color:var(--muted)">${escapeHtml(loc)}</span><span>${escapeHtml(d.message)}</span>`;
+          row.onclick = () => { if (d.line) jumpToLine(d.line); };
           list.appendChild(row);
         }
       }
@@ -490,16 +687,54 @@
       }
     }
 
+    async function loadSnapshots() {
+      const res = await fetch("/api/snapshots");
+      if (!res.ok) return;
+      const snaps = await res.json();
+      el("tabSnaps").textContent = `Snapshots (${snaps.length})`;
+      const list = el("snapList");
+      list.innerHTML = "";
+      if (snaps.length === 0) {
+        list.innerHTML = '<div style="color:var(--muted);padding:4px 0;">No snapshots yet.</div>';
+        return;
+      }
+      for (const s of snaps) {
+        const row = document.createElement("div");
+        row.className = "snap-item";
+        const time = new Date(s.timestamp).toLocaleTimeString();
+        const info = document.createElement("span");
+        info.innerHTML = `<strong>${escapeHtml(s.path)}</strong> <span style="color:var(--muted)">${escapeHtml(s.reason)} · ${time} · ${s.size}B</span>`;
+        const btn = document.createElement("button");
+        btn.textContent = "Restore";
+        btn.style.padding = "2px 8px";
+        btn.style.fontSize = "11px";
+        btn.onclick = async () => {
+          if (!confirm(`Restore ${s.path} from ${time}?`)) return;
+          const r = await fetch("/api/snapshots/restore", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: s.id }),
+          });
+          if (r.ok) {
+            await openFile(s.path, true);
+            loadSnapshots();
+            showToast(`Restored ${s.path}`);
+          }
+        };
+        row.appendChild(info);
+        row.appendChild(btn);
+        list.appendChild(row);
+      }
+    }
+
     function jumpToLine(lineNum) {
       const lines = editor.value.split("\n");
       let pos = 0;
-      for (let i = 0; i < Math.min(lineNum - 1, lines.length); i++) {
-        pos += lines[i].length + 1;
-      }
+      for (let i = 0; i < Math.min(lineNum - 1, lines.length); i++) pos += lines[i].length + 1;
       editor.focus();
       editor.setSelectionRange(pos, pos);
-      const lineHeight = 20;
-      editor.scrollTop = Math.max(0, (lineNum - 4) * lineHeight);
+      editor.scrollTop = Math.max(0, (lineNum - 4) * 20);
+      syncScroll();
     }
 
     async function loadInfo() {
@@ -522,10 +757,16 @@
       for (const f of state.files) {
         const div = document.createElement("div");
         div.className = "file-item" + (f.path === state.activeFile ? " active" : "");
-        div.textContent = f.path;
-        if (!f.is_binary) {
-          div.onclick = () => openFile(f.path);
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = f.path;
+        div.appendChild(nameSpan);
+        if (state.agentTouched.has(f.path)) {
+          const badge = document.createElement("span");
+          badge.className = "agent-badge";
+          badge.textContent = "edited";
+          div.appendChild(badge);
         }
+        if (!f.is_binary) div.onclick = () => openFile(f.path);
         box.appendChild(div);
       }
     }
@@ -537,10 +778,11 @@
       const data = await res.json();
       state.activeFile = data.path;
       state.lastSavedContent = data.content;
+      state.agentTouched.delete(data.path);
       editor.value = data.content;
       el("activeFileLabel").textContent = data.path;
       setDirty(false);
-      updateGutter();
+      syncEditorVisuals();
       loadFiles();
     }
 
@@ -549,11 +791,7 @@
       const res = await fetch("/api/file", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          path: state.activeFile,
-          content: editor.value,
-          compile: true,
-        }),
+        body: JSON.stringify({ path: state.activeFile, content: editor.value, compile: true }),
       });
       if (!res.ok) {
         setCompileStatus("err", "save error");
@@ -563,6 +801,7 @@
       setDirty(false);
       const data = await res.json();
       if (data.compile) handleCompileResult(data.compile);
+      loadSnapshots();
     }
 
     function handleCompileResult(result) {
@@ -573,6 +812,12 @@
         setCompileStatus("err", "error");
       }
       renderDiagnostics(result);
+    }
+
+    function setRefPdfControlsVisible(visible) {
+      ["compareBtn", "aiCloneBtn", "diffBtn"].forEach((id) => {
+        el(id).classList.toggle("hidden", !visible);
+      });
     }
 
     function updateCompareUI() {
@@ -589,7 +834,6 @@
         el("compareBtn").classList.remove("active");
         return;
       }
-
       el("compareBtn").classList.add("active");
       modeBtn.classList.remove("hidden");
       ref.classList.remove("hidden");
@@ -611,49 +855,72 @@
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
-      ws.onopen = () => {
-        el("wsDot").className = "dot ok";
-        el("wsText").textContent = "live watch";
-      };
-      ws.onclose = () => {
-        el("wsDot").className = "dot err";
-        el("wsText").textContent = "reconnecting";
-        setTimeout(connectWs, 1500);
-      };
+      ws.onopen = () => { el("wsDot").className = "dot ok"; el("wsText").textContent = "live watch"; };
+      ws.onclose = () => { el("wsDot").className = "dot err"; el("wsText").textContent = "reconnecting"; setTimeout(connectWs, 1500); };
       ws.onmessage = async (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === "compile_started") {
-          setCompileStatus("busy", "compiling...");
+          setCompileStatus("busy", msg.warmup ? "caching .sty..." : "compiling...");
+          clearTimeout(window._slowCompileHint);
+          window._slowCompileHint = setTimeout(() => {
+            if (el("compileText").textContent.includes("compiling")) {
+              setCompileStatus("busy", "downloading .sty...");
+            }
+          }, 2500);
         } else if (msg.type === "compile_done") {
+          clearTimeout(window._slowCompileHint);
           handleCompileResult(msg.result);
         } else if (msg.type === "file_changed") {
+          for (const f of msg.files) state.agentTouched.add(f);
           loadFiles();
+          loadSnapshots();
           if (msg.files.includes(state.activeFile) && !state.dirty) {
             await openFile(state.activeFile, true);
-            showToast(`Agent updated ${state.activeFile}`);
+            showToast(`Updated ${state.activeFile} from disk`);
           }
         } else if (msg.type === "pdf_imported") {
           state.hasRefPdf = true;
-          el("compareBtn").classList.remove("hidden");
+          setRefPdfControlsVisible(true);
           el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
           showToast("Reference PDF staged in .open-latex/import/");
         }
       };
     }
 
-    // Events
+    // Editor events
     editor.addEventListener("input", () => {
-      updateGutter();
+      syncEditorVisuals();
+      updateAutocomplete();
       setDirty(editor.value !== state.lastSavedContent);
       clearTimeout(state.autoTimer);
-      state.autoTimer = setTimeout(() => {
-        if (state.dirty) saveAndCompile();
-      }, 900);
+      state.autoTimer = setTimeout(() => { if (state.dirty) saveAndCompile(); }, 900);
     });
-    editor.addEventListener("scroll", () => {
-      gutter.scrollTop = editor.scrollTop;
+    editor.addEventListener("scroll", syncScroll);
+    editor.addEventListener("click", updateMathPreview);
+    editor.addEventListener("keyup", (e) => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) updateMathPreview();
     });
     editor.addEventListener("keydown", (e) => {
+      if (state.acItems.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          state.acIndex = (state.acIndex + 1) % state.acItems.length;
+          renderAutocomplete();
+          return;
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          state.acIndex = (state.acIndex - 1 + state.acItems.length) % state.acItems.length;
+          renderAutocomplete();
+          return;
+        } else if (e.key === "Enter" || e.key === "Tab") {
+          e.preventDefault();
+          acceptAutocomplete(state.acIndex);
+          return;
+        } else if (e.key === "Escape") {
+          hideAutocomplete();
+          return;
+        }
+      }
       if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) {
         e.preventDefault();
         clearTimeout(state.autoTimer);
@@ -664,13 +931,42 @@
         const end = editor.selectionEnd;
         editor.value = editor.value.substring(0, start) + "  " + editor.value.substring(end);
         editor.selectionStart = editor.selectionEnd = start + 2;
-        updateGutter();
+        syncEditorVisuals();
         setDirty(true);
       }
     });
 
     el("compileBtn").onclick = saveAndCompile;
+    el("warmupBtn").onclick = async () => {
+      setCompileStatus("busy", "caching .sty...");
+      showToast("Pre-caching common LaTeX packages (happens once)...");
+      const res = await fetch("/api/warmup", { method: "POST" });
+      const result = await res.json();
+      if (result.ok) {
+        setCompileStatus("ok", "cached");
+        showToast(`Cached common .sty packages (${result.duration_ms} ms)`);
+      } else {
+        setCompileStatus("err", "cache err");
+        renderDiagnostics(result);
+      }
+    };
     el("diagToggle").onclick = () => el("app").classList.toggle("diag-collapsed");
+
+    el("tabDiag").onclick = () => {
+      state.bottomTab = "diag";
+      el("tabDiag").classList.add("active");
+      el("tabSnaps").classList.remove("active");
+      el("diagList").classList.remove("hidden");
+      el("snapList").classList.add("hidden");
+    };
+    el("tabSnaps").onclick = () => {
+      state.bottomTab = "snaps";
+      el("tabSnaps").classList.add("active");
+      el("tabDiag").classList.remove("active");
+      el("snapList").classList.remove("hidden");
+      el("diagList").classList.add("hidden");
+      loadSnapshots();
+    };
 
     el("importPdfBtn").onclick = () => el("pdfUploadInput").click();
     el("pdfUploadInput").onchange = async (e) => {
@@ -683,14 +979,130 @@
       if (res.ok) {
         state.hasRefPdf = true;
         state.compareMode = "side";
-        el("compareBtn").classList.remove("hidden");
+        setRefPdfControlsVisible(true);
         el("refFrame").src = "/api/reference-pdf?t=" + Date.now();
         updateCompareUI();
-        showToast("Staged! Check .open-latex/import/CLONE_PROMPT.md");
+        showToast("Staged! Click AI Clone or hand off to your local agent.");
       } else {
         showToast("PDF import failed");
       }
       e.target.value = "";
+    };
+
+    el("diffBtn").onclick = async () => {
+      showToast("Computing visual similarity...");
+      const res = await fetch("/api/diff?page=1");
+      const badge = el("diffScoreBadge");
+      if (res.ok) {
+        const report = await res.json();
+        badge.textContent = `${(report.similarity * 100).toFixed(1)}% match`;
+        badge.classList.remove("hidden");
+        badge.style.color = report.similarity > 0.9 ? "var(--ok)" : "var(--warn)";
+        showToast(report.summary);
+      } else {
+        const err = await res.text();
+        showToast(err.slice(0, 80));
+      }
+    };
+
+    const agentsDialog = el("agentsDialog");
+    async function refreshAgentsDialog() {
+      const list = el("installedAgentsList");
+      list.innerHTML = '<div style="color:var(--muted);font-size:12px;">Detecting...</div>';
+      el("mcpInstallStatus").textContent = "";
+      const res = await fetch("/api/agents");
+      if (!res.ok) {
+        list.innerHTML = '<div style="color:var(--err);font-size:12px;">Failed to load agents.</div>';
+        return;
+      }
+      const data = await res.json();
+      list.innerHTML = "";
+      if (!data.installed || data.installed.length === 0) {
+        list.innerHTML = '<div style="color:var(--muted);font-size:12px;">No known coding agents detected on PATH (checked agy, claude, codex, gemini, opencode, aider, cursor, code).</div>';
+        return;
+      }
+      for (const a of data.installed) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;";
+        const meta = document.createElement("div");
+        meta.innerHTML = `<strong>${escapeHtml(a.name)}</strong> <span style="color:var(--muted);font-size:11px;font-family:var(--font-mono);">${escapeHtml(a.binary)} (${escapeHtml(a.kind)})</span>`;
+        const openBtn = document.createElement("button");
+        openBtn.textContent = "Open";
+        openBtn.style.padding = "3px 10px";
+        openBtn.onclick = async () => {
+          const r = await fetch("/api/agents/launch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: a.id }),
+          });
+          if (r.ok) {
+            const out = await r.json();
+            showToast(out.message);
+          } else {
+            showToast((await r.text()).slice(0, 80));
+          }
+        };
+        row.appendChild(meta);
+        row.appendChild(openBtn);
+        list.appendChild(row);
+      }
+    }
+
+    async function installMcpTarget(target) {
+      const statusEl = el("mcpInstallStatus");
+      statusEl.style.color = "var(--muted)";
+      statusEl.textContent = `Installing MCP config (${target})...`;
+      const res = await fetch("/api/mcp-install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        statusEl.style.color = "var(--ok)";
+        statusEl.textContent = "Installed:\n" + data.written.map((p) => "  " + p).join("\n");
+        showToast(`MCP installed for ${target}`);
+      } else {
+        statusEl.style.color = "var(--err)";
+        statusEl.textContent = await res.text();
+      }
+    }
+
+    el("agentsBtn").onclick = () => {
+      agentsDialog.showModal();
+      refreshAgentsDialog();
+    };
+    el("agentsCloseBtn").onclick = () => agentsDialog.close();
+    el("mcpInstallAllBtn").onclick = () => installMcpTarget("all");
+    document.querySelectorAll(".mcp-target-btn").forEach((btn) => {
+      btn.onclick = () => installMcpTarget(btn.dataset.target);
+    });
+
+    const aiDialog = el("aiCloneDialog");
+    el("aiCloneBtn").onclick = () => aiDialog.showModal();
+    el("aiCancelBtn").onclick = () => aiDialog.close();
+    el("aiRunBtn").onclick = async () => {
+      const provider = el("aiProvider").value;
+      const apiKey = el("aiApiKey").value.trim() || null;
+      aiDialog.close();
+      showToast(`Cloning PDF via ${provider}...`);
+      setCompileStatus("busy", "cloning...");
+      const res = await fetch("/api/clone-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, api_key: apiKey }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        await openFile("main.tex", true);
+        if (data.compile) handleCompileResult(data.compile);
+        loadSnapshots();
+        showToast(`Cloned into main.tex (${data.clone.chars} chars)`);
+      } else {
+        const err = await res.text();
+        setCompileStatus("err", "clone failed");
+        showToast(err.slice(0, 90));
+      }
     };
 
     el("compareBtn").onclick = () => {
@@ -710,13 +1122,14 @@
       await loadInfo();
       await loadFiles();
       await openFile(state.activeFile, true);
+      await loadSnapshots();
       const statusRes = await fetch("/api/status");
       const status = await statusRes.json();
       if (status && status.timestamp) handleCompileResult(status);
       const impRes = await fetch("/api/import-manifest");
       if (impRes.ok) {
         state.hasRefPdf = true;
-        el("compareBtn").classList.remove("hidden");
+        setRefPdfControlsVisible(true);
       }
       connectWs();
     })();

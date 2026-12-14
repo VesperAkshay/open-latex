@@ -15,6 +15,8 @@ fi
 cargo install --path "$REPO_DIR" --force
 echo "==> Setting up Tectonic compiler..."
 open-latex setup
+echo "==> Pre-caching common LaTeX packages (happens once)..."
+open-latex warmup
 echo "==> Running health check..."
 open-latex doctor
 echo ""

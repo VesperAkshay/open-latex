@@ -53,6 +53,13 @@ pub fn find_binary(name: &str) -> Option<PathBuf> {
     if local.is_file() {
         return Some(local);
     }
+    #[cfg(windows)]
+    {
+        let local_exe = open_latex_bin_dir().join(format!("{name}.exe"));
+        if local_exe.is_file() {
+            return Some(local_exe);
+        }
+    }
     let path_var = env::var_os("PATH")?;
     for dir in env::split_paths(&path_var) {
         let candidate = dir.join(name);
@@ -122,6 +129,47 @@ pub fn setup_tectonic() -> Result<PathBuf> {
 
     let arch = env::consts::ARCH;
     let os = env::consts::OS;
+    let version = "0.15.0";
+
+    if os == "windows" && arch == "x86_64" {
+        let target = "x86_64-pc-windows-msvc";
+        let url = format!(
+            "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40{version}/tectonic-{version}-{target}.zip"
+        );
+        let archive = bin_dir.join("tectonic.zip");
+
+        println!("Downloading Tectonic {version} ({target})...");
+        let status = Command::new("curl")
+            .args(["-fsSL", &url, "-o"])
+            .arg(&archive)
+            .status()
+            .context("Failed to run curl to download Tectonic")?;
+        if !status.success() {
+            bail!("Failed to download Tectonic from {url}");
+        }
+
+        let extract_cmd = format!(
+            "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+            archive.display(),
+            bin_dir.display()
+        );
+        let ps_status = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &extract_cmd])
+            .status()
+            .context("Failed to extract Tectonic zip with PowerShell")?;
+        let _ = fs::remove_file(&archive);
+        if !ps_status.success() {
+            bail!("Failed to extract Tectonic zip archive");
+        }
+
+        let bin_path = bin_dir.join("tectonic.exe");
+        if !bin_path.exists() {
+            bail!("Expected tectonic.exe at {}", bin_path.display());
+        }
+        println!("Installed Tectonic to {}", bin_path.display());
+        return Ok(bin_path);
+    }
+
     let target = match (os, arch) {
         ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
         ("linux", "aarch64") => "aarch64-unknown-linux-musl",
@@ -130,7 +178,6 @@ pub fn setup_tectonic() -> Result<PathBuf> {
         _ => bail!("Automatic Tectonic install is not supported on {os}/{arch}. Please install Tectonic manually from https://tectonic-typesetting.github.io/"),
     };
 
-    let version = "0.15.0";
     let url = format!(
         "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40{version}/tectonic-{version}-{target}.tar.gz"
     );
@@ -378,4 +425,28 @@ fn tail_lines(text: &str, max_lines: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let start = lines.len().saturating_sub(max_lines);
     lines[start..].join("\n")
+}
+
+/// Pre-download and cache common LaTeX packages (resume, paper, math) into Tectonic's cache
+/// so future compiles finish in ~0.5s with no downloading pauses.
+pub fn warmup_common_packages() -> CompileResult {
+    let tmp = std::env::temp_dir().join("open-latex-warmup");
+    let _ = fs::create_dir_all(&tmp);
+    let tex = r#"\documentclass[10pt]{article}
+\usepackage[margin=0.7in]{geometry}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{booktabs, enumitem, titlesec, xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{graphicx}
+\begin{document}
+\section{Warmup}
+\textbf{Bold} \textit{Italic} $E = mc^2$
+\begin{itemize}\item ok\end{itemize}
+\begin{tabular}{lc}\toprule A & B \\ \midrule 1 & 2 \\ \bottomrule\end{tabular}
+\end{document}
+"#;
+    let _ = fs::write(tmp.join("main.tex"), tex);
+    let res = compile_project(&tmp, Some("main.tex"), "tectonic");
+    let _ = fs::remove_dir_all(&tmp);
+    res
 }

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex};
 
-use crate::{clone_pdf, compiler, project};
+use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 
@@ -133,11 +133,19 @@ pub async fn run_server(
         .route("/api/files", get(api_files))
         .route("/api/file", get(api_read_file).put(api_save_file))
         .route("/api/compile", post(api_compile))
+        .route("/api/warmup", post(api_warmup))
         .route("/api/status", get(api_status))
         .route("/api/pdf", get(api_pdf))
         .route("/api/reference-pdf", get(api_reference_pdf))
         .route("/api/import-pdf", post(api_import_pdf))
         .route("/api/import-manifest", get(api_import_manifest))
+        .route("/api/diff", get(api_diff))
+        .route("/api/clone-ai", post(api_clone_ai))
+        .route("/api/snapshots", get(api_snapshots))
+        .route("/api/snapshots/restore", post(api_restore_snapshot))
+        .route("/api/agents", get(api_agents))
+        .route("/api/mcp-install", post(api_mcp_install))
+        .route("/api/agents/launch", post(api_agents_launch))
         .route("/ws", get(ws_handler))
         .with_state(state);
 
@@ -240,6 +248,7 @@ async fn api_save_file(
     State(state): State<AppState>,
     Json(req): Json<SaveFileRequest>,
 ) -> Response {
+    let _ = snapshots::create_snapshot(&state.root, &req.path, "user-save");
     if let Err(e) = project::write_text_file(&state.root, &req.path, &req.content) {
         return (StatusCode::BAD_REQUEST, e.to_string()).into_response();
     }
@@ -254,6 +263,32 @@ async fn api_save_file(
 
 async fn api_compile(State(state): State<AppState>) -> Json<compiler::CompileResult> {
     Json(trigger_compile(state).await)
+}
+
+async fn api_warmup(State(state): State<AppState>) -> Json<compiler::CompileResult> {
+    let _guard = state.compile_lock.lock().await;
+    let _ = state.tx.send(json!({ "type": "compile_started", "warmup": true }).to_string());
+    let result = tokio::task::spawn_blocking(compiler::warmup_common_packages)
+        .await
+        .unwrap_or_else(|e| compiler::CompileResult {
+            ok: false,
+            engine: "tectonic".to_string(),
+            main_tex: "warmup.tex".to_string(),
+            pdf_path: None,
+            duration_ms: 0,
+            timestamp: chrono::Utc::now().to_rfc3339(),
+            diagnostics: vec![compiler::Diagnostic {
+                severity: "error".to_string(),
+                file: None,
+                line: None,
+                message: format!("Warmup task panicked: {e}"),
+            }],
+            log_tail: e.to_string(),
+        });
+    let _ = state
+        .tx
+        .send(json!({ "type": "compile_done", "result": result, "warmup": true }).to_string());
+    Json(result)
 }
 
 async fn api_status(State(state): State<AppState>) -> Response {
@@ -343,6 +378,151 @@ async fn api_import_manifest(State(state): State<AppState>) -> Response {
         )
             .into_response(),
         Err(_) => (StatusCode::NOT_FOUND, "No import manifest yet.").into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct DiffQuery {
+    #[serde(default = "default_page")]
+    page: u32,
+}
+
+fn default_page() -> u32 {
+    1
+}
+
+#[derive(Debug, Deserialize)]
+struct RestoreSnapshotRequest {
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CloneAiRequest {
+    provider: String,
+    #[serde(default)]
+    api_key: Option<String>,
+}
+
+async fn api_diff(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
+    let ref_pdf = state.root.join(".open-latex").join("import").join("reference.pdf");
+    let cand_pdf = project::output_pdf_path(&state.root, &state.main_tex);
+    let out_ppm = state.root.join(".open-latex").join(format!("diff-page-{}.ppm", q.page));
+    let res = tokio::task::spawn_blocking(move || {
+        diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, q.page, Some(&out_ppm))
+    })
+    .await;
+    match res {
+        Ok(Ok(report)) => Json(report).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn api_clone_ai(
+    State(state): State<AppState>,
+    Json(req): Json<CloneAiRequest>,
+) -> Response {
+    let root = state.root.clone();
+    let provider = req.provider.clone();
+    let key = req.api_key.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        clone_pdf::clone_staged_pdf_with_vision(&root, &provider, key.as_deref())
+    })
+    .await;
+    match res {
+        Ok(Ok(result)) => {
+            let _ = state.tx.send(
+                json!({
+                    "type": "file_changed",
+                    "files": [result.output_file],
+                })
+                .to_string(),
+            );
+            let compile = trigger_compile(state).await;
+            Json(json!({ "clone": result, "compile": compile })).into_response()
+        }
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn api_snapshots(State(state): State<AppState>) -> Response {
+    match snapshots::list_snapshots(&state.root) {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn api_restore_snapshot(
+    State(state): State<AppState>,
+    Json(req): Json<RestoreSnapshotRequest>,
+) -> Response {
+    match snapshots::restore_snapshot(&state.root, &req.id) {
+        Ok(meta) => {
+            let _ = state.tx.send(
+                json!({
+                    "type": "file_changed",
+                    "files": [meta.path],
+                })
+                .to_string(),
+            );
+            let compile = trigger_compile(state).await;
+            Json(json!({ "restored": meta, "compile": compile })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct McpInstallRequest {
+    #[serde(default = "default_target")]
+    target: String,
+}
+
+fn default_target() -> String {
+    "all".to_string()
+}
+
+#[derive(Debug, Deserialize)]
+struct LaunchAgentRequest {
+    id: String,
+}
+
+async fn api_agents(State(state): State<AppState>) -> Response {
+    let installed = mcp_install::detect_installed_agents();
+    let snippet = mcp_install::print_snippet(&state.root, "all").unwrap_or_default();
+    Json(json!({
+        "installed": installed,
+        "snippet": snippet,
+    }))
+    .into_response()
+}
+
+async fn api_mcp_install(
+    State(state): State<AppState>,
+    Json(req): Json<McpInstallRequest>,
+) -> Response {
+    match mcp_install::install_mcp_config(&state.root, &req.target) {
+        Ok(paths) => {
+            let list: Vec<String> = paths.into_iter().map(|p| p.display().to_string()).collect();
+            Json(json!({
+                "ok": true,
+                "target": req.target,
+                "written": list,
+            }))
+            .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn api_agents_launch(
+    State(state): State<AppState>,
+    Json(req): Json<LaunchAgentRequest>,
+) -> Response {
+    match mcp_install::launch_agent(&req.id, &state.root) {
+        Ok(message) => Json(json!({ "ok": true, "message": message })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
 }
 

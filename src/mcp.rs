@@ -1,9 +1,11 @@
 use anyhow::Result;
+use base64::Engine as _;
 use serde_json::{json, Value};
+use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use crate::{clone_pdf, compiler, project};
+use crate::{clone_pdf, compiler, diff_pdf, project, snapshots};
 
 pub fn run_stdio_mcp(project_root: &Path, engine: &str) -> Result<()> {
     let stdin = io::stdin();
@@ -161,6 +163,46 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["pdf_path"]
             }
+        },
+        {
+            "name": "read_pdf_page_image",
+            "description": "Render a page of the compiled PDF (or reference PDF) as a base64 PNG image so vision-capable coding agents can visually inspect layout, math, and spacing.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "page": { "type": "integer", "description": "1-indexed page number (default: 1)" },
+                    "source": { "type": "string", "description": "'compiled' (default) or 'reference'" }
+                }
+            }
+        },
+        {
+            "name": "compare_with_reference_pdf",
+            "description": "Visually compare a page of the compiled PDF against the staged reference PDF (.open-latex/import/reference.pdf) and return similarity score + diff image path.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "page": { "type": "integer", "description": "1-indexed page number (default: 1)" }
+                }
+            }
+        },
+        {
+            "name": "list_snapshots",
+            "description": "List saved file snapshots for safe undo/revert of edits.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "restore_snapshot",
+            "description": "Restore a previously saved snapshot by its ID.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "Snapshot ID from list_snapshots" }
+                },
+                "required": ["id"]
+            }
         }
     ])
 }
@@ -206,6 +248,7 @@ fn handle_tool_call(
             let Some(content) = args.get("content").and_then(|v| v.as_str()) else {
                 return text_err("Missing required argument: content".to_string());
             };
+            let _ = snapshots::create_snapshot(project_root, path, "agent-write");
             match project::write_text_file(project_root, path, content) {
                 Ok(()) => text_ok(format!("Wrote {path} ({} bytes)", content.len())),
                 Err(e) => text_err(e.to_string()),
@@ -226,6 +269,61 @@ fn handle_tool_call(
             };
             match clone_pdf::import_pdf_for_handoff(project_root, Path::new(pdf_path)) {
                 Ok(manifest) => text_ok(serde_json::to_string_pretty(&manifest).unwrap_or_default()),
+                Err(e) => text_err(e.to_string()),
+            }
+        }
+        "read_pdf_page_image" => {
+            let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            let source = args.get("source").and_then(|v| v.as_str()).unwrap_or("compiled");
+            let pdf = if source == "reference" {
+                project_root.join(".open-latex").join("import").join("reference.pdf")
+            } else {
+                let main = project::find_main_tex(project_root);
+                project::output_pdf_path(project_root, &main)
+            };
+            if !pdf.exists() {
+                return text_err(format!("PDF not found at {}", pdf.display()));
+            }
+            let out_png = project_root
+                .join(".open-latex")
+                .join(format!("mcp-{source}-page-{page}.png"));
+            match compiler::render_pdf_page(&pdf, page, &out_png)
+                .and_then(|p| Ok(fs::read(p)?))
+            {
+                Ok(bytes) => {
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                    json!({
+                        "content": [
+                            { "type": "image", "data": b64, "mimeType": "image/png" },
+                            { "type": "text", "text": format!("Rendered {source} PDF page {page} ({} bytes)", bytes.len()) }
+                        ],
+                        "isError": false
+                    })
+                }
+                Err(e) => text_err(e.to_string()),
+            }
+        }
+        "compare_with_reference_pdf" => {
+            let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            let ref_pdf = project_root.join(".open-latex").join("import").join("reference.pdf");
+            let main = project::find_main_tex(project_root);
+            let cand_pdf = project::output_pdf_path(project_root, &main);
+            let diff_out = project_root.join(".open-latex").join(format!("diff-page-{page}.ppm"));
+            match diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, page, Some(&diff_out)) {
+                Ok(report) => text_ok(serde_json::to_string_pretty(&report).unwrap_or_default()),
+                Err(e) => text_err(e.to_string()),
+            }
+        }
+        "list_snapshots" => match snapshots::list_snapshots(project_root) {
+            Ok(list) => text_ok(serde_json::to_string_pretty(&list).unwrap_or_default()),
+            Err(e) => text_err(e.to_string()),
+        },
+        "restore_snapshot" => {
+            let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
+                return text_err("Missing required argument: id".to_string());
+            };
+            match snapshots::restore_snapshot(project_root, id) {
+                Ok(meta) => text_ok(serde_json::to_string_pretty(&meta).unwrap_or_default()),
                 Err(e) => text_err(e.to_string()),
             }
         }

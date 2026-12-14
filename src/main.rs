@@ -1,8 +1,11 @@
 mod clone_pdf;
 mod compiler;
+mod diff_pdf;
 mod mcp;
+mod mcp_install;
 mod project;
 mod server;
+mod snapshots;
 mod templates;
 
 use anyhow::{Context, Result};
@@ -98,8 +101,38 @@ enum Commands {
         #[arg(short, long, default_value = "auto")]
         engine: String,
     },
+    /// Visually compare two PDFs and compute similarity + diff image
+    Diff {
+        /// Reference PDF path
+        reference: PathBuf,
+        /// Candidate (compiled) PDF path
+        candidate: PathBuf,
+        /// Page number (1-indexed)
+        #[arg(short, long, default_value_t = 1)]
+        page: u32,
+        /// Optional output path for red-highlighted diff PPM image
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print or install MCP config for Claude Code, Cursor, or Antigravity
+    McpInstall {
+        /// Target agent (all, claude, cursor, antigravity)
+        #[arg(short, long, default_value = "all")]
+        target: String,
+        /// Project directory
+        #[arg(short, long, default_value = ".")]
+        project: PathBuf,
+        /// Only print the JSON snippet without writing config files
+        #[arg(long)]
+        print: bool,
+    },
     /// Download and install Tectonic into ~/.open-latex/bin/
     Setup,
+    /// Pre-cache common LaTeX .sty packages once (for fast ~0.5s offline compiles)
+    Warmup,
     /// Check available LaTeX engines and PDF utilities
     Doctor {
         /// Emit structured JSON output
@@ -228,10 +261,53 @@ async fn main() -> Result<()> {
         Some(Commands::Mcp { project, engine }) => {
             mcp::run_stdio_mcp(&project, &engine)?;
         }
+        Some(Commands::Diff {
+            reference,
+            candidate,
+            page,
+            out,
+            json,
+        }) => {
+            let report = diff_pdf::diff_pdfs(&reference, &candidate, page, out.as_deref())?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!("{}", report.summary);
+                if let Some(img) = &report.diff_image {
+                    println!("Diff image: {img}");
+                }
+            }
+        }
+        Some(Commands::McpInstall {
+            target,
+            project,
+            print,
+        }) => {
+            if print {
+                println!("{}", mcp_install::print_snippet(&project, &target)?);
+            } else {
+                let paths = mcp_install::install_mcp_config(&project, &target)?;
+                println!("Installed open-latex MCP config:");
+                for p in paths {
+                    println!("  {}", p.display());
+                }
+                println!("\nFor Antigravity global config, run: open-latex mcp-install --target antigravity");
+            }
+        }
         Some(Commands::Setup) => {
             compiler::setup_tectonic()?;
             let report = compiler::doctor();
             println!("Setup complete. Ready: {}", report.ready);
+        }
+        Some(Commands::Warmup) => {
+            println!("Caching common LaTeX packages (resume, paper, math) into Tectonic cache...");
+            let res = compiler::warmup_common_packages();
+            if res.ok {
+                println!("Warmup complete in {} ms. Future compiles will be ~0.5s.", res.duration_ms);
+            } else {
+                eprintln!("Warmup failed ({} ms): {}", res.duration_ms, res.log_tail);
+                std::process::exit(1);
+            }
         }
         Some(Commands::Doctor { json }) => {
             let report = compiler::doctor();
