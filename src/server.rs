@@ -1,6 +1,6 @@
 use anyhow::Result;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Multipart, Query, State};
+use axum::extract::{Multipart, Path as AxumPath, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex};
 
-use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, templates, terminal};
+use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, snapshots, synctex, templates, terminal};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const FONT_JAKARTA_500: &[u8] = include_bytes!("../web/fonts/plus-jakarta-500.woff2");
@@ -26,6 +26,39 @@ const VENDOR_PDFJS_MAIN: &[u8] = include_bytes!("../web/vendor/pdfjs/pdf.min.mjs
 const VENDOR_PDFJS_WORKER: &[u8] = include_bytes!("../web/vendor/pdfjs/pdf.worker.min.mjs");
 const VENDOR_KATEX_JS: &[u8] = include_bytes!("../web/vendor/katex/katex.min.js");
 const VENDOR_KATEX_CSS: &[u8] = include_bytes!("../web/vendor/katex/katex.min.css");
+
+fn katex_font_bytes(name: &str) -> Option<&'static [u8]> {
+    match name {
+        "KaTeX_AMS-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_AMS-Regular.woff2")),
+        "KaTeX_Caligraphic-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2")),
+        "KaTeX_Caligraphic-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2")),
+        "KaTeX_Fraktur-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2")),
+        "KaTeX_Fraktur-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2")),
+        "KaTeX_Main-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-Bold.woff2")),
+        "KaTeX_Main-BoldItalic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2")),
+        "KaTeX_Main-Italic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-Italic.woff2")),
+        "KaTeX_Main-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-Regular.woff2")),
+        "KaTeX_Math-BoldItalic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2")),
+        "KaTeX_Math-Italic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Math-Italic.woff2")),
+        "KaTeX_SansSerif-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2")),
+        "KaTeX_SansSerif-Italic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2")),
+        "KaTeX_SansSerif-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2")),
+        "KaTeX_Script-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Script-Regular.woff2")),
+        "KaTeX_Size1-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size1-Regular.woff2")),
+        "KaTeX_Size2-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size2-Regular.woff2")),
+        "KaTeX_Size3-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size3-Regular.woff2")),
+        "KaTeX_Size4-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size4-Regular.woff2")),
+        "KaTeX_Typewriter-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2")),
+        _ => None,
+    }
+}
+
+async fn serve_katex_font(AxumPath(name): AxumPath<String>) -> Response {
+    match katex_font_bytes(&name) {
+        Some(bytes) => serve_font(bytes).await.into_response(),
+        None => (StatusCode::NOT_FOUND, "font not found").into_response(),
+    }
+}
 const VENDOR_XTERM_JS: &[u8] = include_bytes!("../web/vendor/xterm/xterm.js");
 const VENDOR_XTERM_CSS: &[u8] = include_bytes!("../web/vendor/xterm/xterm.css");
 const VENDOR_XTERM_FIT_JS: &[u8] = include_bytes!("../web/vendor/xterm/addon-fit.js");
@@ -148,6 +181,7 @@ pub async fn run_server(
         .route("/vendor/pdfjs/pdf.worker.min.mjs", get(|| serve_static(VENDOR_PDFJS_WORKER, "text/javascript; charset=utf-8")))
         .route("/vendor/katex/katex.min.js", get(|| serve_static(VENDOR_KATEX_JS, "text/javascript; charset=utf-8")))
         .route("/vendor/katex/katex.min.css", get(|| serve_static(VENDOR_KATEX_CSS, "text/css; charset=utf-8")))
+        .route("/vendor/katex/fonts/{name}", get(serve_katex_font))
         .route("/vendor/xterm/xterm.js", get(|| serve_static(VENDOR_XTERM_JS, "text/javascript; charset=utf-8")))
         .route("/vendor/xterm/xterm.css", get(|| serve_static(VENDOR_XTERM_CSS, "text/css; charset=utf-8")))
         .route("/vendor/xterm/addon-fit.js", get(|| serve_static(VENDOR_XTERM_FIT_JS, "text/javascript; charset=utf-8")))
@@ -460,9 +494,17 @@ async fn api_synctex_edit(
     State(state): State<AppState>,
     Query(q): Query<SynctexQuery>,
 ) -> Response {
-    // 1. Prefer native `synctex edit` CLI if installed on the system
+    let pdf = project::output_pdf_path(&state.root, &state.main_tex);
+
+    // 1. Prefer built-in pure-Rust `.synctex.gz` parser (zero external dependencies)
+    if let Some(stx_path) = synctex::find_synctex_file(&pdf) {
+        if let Some(hit) = synctex::lookup_edit(&stx_path, &state.root, q.page, q.x, q.y) {
+            return Json(json!({ "mode": "synctex", "file": hit.file, "line": hit.line })).into_response();
+        }
+    }
+
+    // 2. Fallback to external `synctex edit` CLI if installed on the system
     if let Some(synctex_bin) = compiler::find_binary("synctex") {
-        let pdf = project::output_pdf_path(&state.root, &state.main_tex);
         if pdf.exists() {
             let input_spec = format!("{}:{}:{}:{}", q.page, q.x.round() as i64, q.y.round() as i64, pdf.display());
             if let Ok(out) = std::process::Command::new(synctex_bin)
@@ -486,7 +528,7 @@ async fn api_synctex_edit(
         }
     }
 
-    // 2. Graceful proportional fallback (double-click on PDF maps to approx source line)
+    // 3. Graceful proportional fallback (double-click on PDF maps to approx source line)
     let line = match project::read_text_file(&state.root, &state.main_tex) {
         Ok(text) => {
             let total = text.lines().count().max(1);

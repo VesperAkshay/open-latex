@@ -6,6 +6,7 @@ mod mcp_install;
 mod project;
 mod server;
 mod snapshots;
+mod synctex;
 mod templates;
 mod terminal;
 
