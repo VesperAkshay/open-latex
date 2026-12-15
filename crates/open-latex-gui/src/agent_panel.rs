@@ -3,16 +3,17 @@ use std::sync::atomic::Ordering;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
-    div, px, rgb, Context, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, ScrollDelta, ScrollEvent, StatefulInteractiveElement as _, Styled as _,
-    Window,
+    div, px, rgb, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, ScrollDelta, ScrollEvent, StatefulInteractiveElement as _,
+    Styled as _, Window,
 };
 
 use open_latex::mcp_install;
 
 use super::terminal_view::{self, AlacrittySession};
 use super::theme::{
-    ACCENT, ACCENT_SOFT, BG_CHROME, BG_SURFACE, BORDER, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY,
+    ACCENT, ACCENT_SOFT, BG_CANVAS, BG_CHROME, BG_SURFACE, BORDER, ERR_RED, OK_GREEN, TEXT_DIM,
+    TEXT_MUTED, TEXT_PRIMARY,
 };
 use super::{BottomTab, OpenLatexDesktop};
 
@@ -424,6 +425,206 @@ impl OpenLatexDesktop {
                         }),
                 )
                 .into_any_element()
+        } else if self.bottom_tab == BottomTab::Diagnostics {
+            if let Some(c) = &self.last_compile {
+                if c.diagnostics.is_empty() {
+                    div()
+                        .text_xs()
+                        .text_color(rgb(OK_GREEN))
+                        .child(format!(
+                            "Typeset cleanly in {} ms ({}).",
+                            c.duration_ms, c.engine
+                        ))
+                        .into_any_element()
+                } else {
+                    let all_text = c
+                        .diagnostics
+                        .iter()
+                        .map(|d| match (&d.file, d.line) {
+                            (Some(f), Some(l)) => {
+                                format!("[{}] {f}:{l}: {}", d.severity, d.message)
+                            }
+                            (Some(f), None) => format!("[{}] {f}: {}", d.severity, d.message),
+                            _ => format!("[{}] {}", d.severity, d.message),
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let log_tail = c.log_tail.clone();
+                    let diag_count_copy = c.diagnostics.len();
+                    let rows: Vec<(String, String, Option<(String, u32)>, String)> = c
+                        .diagnostics
+                        .iter()
+                        .map(|d| {
+                            let loc = match (&d.file, d.line) {
+                                (Some(f), Some(l)) => Some((f.clone(), l)),
+                                _ => None,
+                            };
+                            let formatted = match (&d.file, d.line) {
+                                (Some(f), Some(l)) => {
+                                    format!("[{}] {f}:{l}: {}", d.severity, d.message)
+                                }
+                                (Some(f), None) => {
+                                    format!("[{}] {f}: {}", d.severity, d.message)
+                                }
+                                _ => format!("[{}] {}", d.severity, d.message),
+                            };
+                            (d.severity.clone(), d.message.clone(), loc, formatted)
+                        })
+                        .collect();
+
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_DIM))
+                                        .child(format!(
+                                            "{diag_count_copy} problem(s) — click location to jump, or copy"
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .child(
+                                            Button::new("diag-copy-all-btn")
+                                                .label("Copy All")
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    cx.write_to_clipboard(
+                                                        ClipboardItem::new_string(all_text.clone()),
+                                                    );
+                                                    this.status_text = format!(
+                                                        "Copied {diag_count_copy} diagnostic(s)"
+                                                    );
+                                                    cx.notify();
+                                                })),
+                                        )
+                                        .child(if !log_tail.trim().is_empty() {
+                                            Button::new("diag-copy-log-btn")
+                                                .label("Copy Log")
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    cx.write_to_clipboard(
+                                                        ClipboardItem::new_string(log_tail.clone()),
+                                                    );
+                                                    this.status_text =
+                                                        "Copied compile log".to_string();
+                                                    cx.notify();
+                                                }))
+                                                .into_any_element()
+                                        } else {
+                                            div().into_any_element()
+                                        }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id("diagnostics-list")
+                                .flex_1()
+                                .overflow_scroll()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .children(rows.into_iter().enumerate().map(
+                                    |(idx, (sev, msg, loc, formatted))| {
+                                        let is_err = sev.eq_ignore_ascii_case("error");
+                                        let sev_color = if is_err { ERR_RED } else { ACCENT };
+                                        let loc_el = if let Some((file, line)) = loc {
+                                            let label = format!("{file}:{line}");
+                                            div()
+                                                .id(("diag-loc", idx))
+                                                .cursor_pointer()
+                                                .px_1p5()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .bg(rgb(ACCENT_SOFT))
+                                                .text_xs()
+                                                .text_color(rgb(ACCENT))
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
+                                                        this.jump_to_location(&file, line);
+                                                        this.editor_focus.focus(window, cx);
+                                                        cx.notify();
+                                                    },
+                                                ))
+                                                .child(label)
+                                                .into_any_element()
+                                        } else {
+                                            div().into_any_element()
+                                        };
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .px_2p5()
+                                            .py_1p5()
+                                            .rounded_md()
+                                            .bg(rgb(BG_CANVAS))
+                                            .border_1()
+                                            .border_color(rgb(BORDER))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .overflow_hidden()
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(rgb(sev_color))
+                                                            .child(if is_err {
+                                                                "ERR"
+                                                            } else {
+                                                                "WARN"
+                                                            }),
+                                                    )
+                                                    .child(loc_el)
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .text_xs()
+                                                            .text_color(rgb(TEXT_PRIMARY))
+                                                            .child(msg),
+                                                    ),
+                                            )
+                                            .child(
+                                                Button::new(("diag-copy-row", idx))
+                                                    .label("Copy")
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        cx.write_to_clipboard(
+                                                            ClipboardItem::new_string(
+                                                                formatted.clone(),
+                                                            ),
+                                                        );
+                                                        this.status_text =
+                                                            "Copied error to clipboard".to_string();
+                                                        cx.notify();
+                                                    })),
+                                            )
+                                    },
+                                )),
+                        )
+                        .into_any_element()
+                }
+            } else {
+                div()
+                    .text_xs()
+                    .text_color(rgb(TEXT_MUTED))
+                    .child(self.status_text.clone())
+                    .into_any_element()
+            }
         } else {
             div()
                 .text_xs()
