@@ -9,18 +9,24 @@
   <meta property="og:description" content="Native GPUI desktop app + offline Web Studio + CLI &amp; MCP server for any local coding agent." />
   <meta property="og:image" content="assets/og-card.svg" />
   <link rel="icon" type="image/jpeg" href="assets/app-icon.jpg" />
+  <script>
+    if (localStorage.getItem("open_latex_theme") === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  </script>
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Branded Loading Screen -->
+  <!-- Subtle Loading Screen -->
   <div class="loader" id="loader" aria-hidden="true">
     <div class="loader-card">
       <div class="loader-icon">
         <img src="assets/app-icon.jpg" alt="Open-LaTeX Icon" />
       </div>
-      <p class="loader-title">OPEN-LATEX</p>
+      <p class="loader-title">Open-LaTeX</p>
       <div class="loader-bar"><div class="loader-bar-fill"></div></div>
-      <p class="loader-sub">Typesetting studio v0.5.0...</p>
+      <p class="loader-sub">v0.5.0 · Precision typesetting studio</p>
     </div>
   </div>
 
@@ -32,7 +38,6 @@
         <span>Open-LaTeX</span>
         <span class="nav-version">v0.5.0</span>
       </a>
-      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
       <div class="nav-links" id="navLinks">
         <a href="index.html" class="active">Home</a>
         <a href="#features">Features</a>
@@ -40,7 +45,25 @@
         <a href="downloads.html">Downloads</a>
         <a href="terms.html">Terms</a>
       </div>
-      <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Switch to Vellum light">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navLinks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
     </nav>
   </div>
 
@@ -50,41 +73,42 @@
       <div>
         <div class="eyebrow">
           <span class="eyebrow-dot"></span>
-          <span>v0.5.0 RELEASED · CLI + PURE-RUST GPUI DESKTOP</span>
+          <span>v0.5.0 · Pure-Rust GPUI Desktop + CLI</span>
         </div>
         <h1>
           Write LaTeX at
-          <span class="highlight-pink">Rust speed</span>
+          <span class="accent-word">Rust speed</span>
           with your coding agent built in.
         </h1>
         <p class="hero-lead">
-          Open-LaTeX is a local-first LaTeX studio for resumes, papers, and math equations. Run it as a
+          Open-LaTeX is a local-first typesetting studio for resumes, papers, and math equations. Run it as a
           <strong>native GPUI desktop app</strong> with an embedded <strong>Alacritty terminal</strong> and
           <strong>hayro PDF viewer</strong>, or launch the offline <strong>Web Studio + MCP server</strong>.
         </p>
 
         <div class="hero-actions">
           <a id="osDownloadBtn" class="btn btn-primary" href="downloads.html">Download v0.5.0</a>
-          <a class="btn btn-white" href="downloads.html">All Platforms &amp; CLI</a>
-          <a class="btn btn-cobalt" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">View Source</a>
+          <a class="btn btn-secondary" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">View Source</a>
+          <a class="btn btn-ghost" href="downloads.html">All Platforms</a>
         </div>
 
         <div class="quick-cmd">
+          <span class="quick-cmd-prompt">$</span>
           <code id="quickCmdText">irm https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.ps1 | iex</code>
           <button id="quickCmdCopy" class="copy-btn" type="button" data-copy="irm https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.ps1 | iex">Copy</button>
         </div>
 
         <div class="pill-row">
-          <span class="pill green">100% Offline</span>
-          <span class="pill yellow">~0.5s Warm Compile</span>
-          <span class="pill sky">10 MCP Tools</span>
+          <span class="pill pill-accent">100% Offline</span>
+          <span class="pill">~0.5s Warm Compile</span>
+          <span class="pill">10 MCP Tools</span>
           <span class="pill">Zero Telemetry</span>
           <span class="pill">MIT License</span>
         </div>
       </div>
 
       <div class="poster-frame">
-        <img src="assets/poster.jpg" alt="Open-LaTeX risograph poster featuring a vintage fountain pen nib, drafting compass, and gear" />
+        <img src="assets/poster.jpg" alt="Open-LaTeX studio poster featuring a vintage fountain pen nib, drafting compass, and gear" />
       </div>
     </div>
   </header>
@@ -94,6 +118,7 @@
     <div class="container">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Workspace</span>
           <h2>Real studio. Real speed.</h2>
           <p>Live syntax-highlighted editing, instant Tectonic compilation (657 ms), crisp PDF preview, snapshots, Git history, and embedded agent terminal — zero cloud, zero CDN requests.</p>
         </div>
@@ -101,8 +126,8 @@
       <div class="showcase">
         <div class="showcase-bar">
           <div class="dots"><span></span><span></span><span></span></div>
-          <span>open-latex serve · localhost:8787 · 100% local</span>
-          <span>tectonic · 657 ms</span>
+          <span class="showcase-bar-title">open-latex serve · localhost:8787 · 100% local</span>
+          <span class="showcase-bar-status">tectonic · 657 ms</span>
         </div>
         <img src="assets/app-screenshot.png" alt="Real screenshot of Open-LaTeX showing the editor, file explorer, PDF.js resume preview, diagnostics, snapshots, git, and terminal tabs" loading="lazy" />
       </div>
@@ -114,17 +139,18 @@
     <div class="container">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Runtimes</span>
           <h2>Two ways to run. One Rust core.</h2>
           <p>Choose the native desktop window or the local CLI &amp; browser studio — both share the same Tectonic pipeline, snapshots, SyncTeX parser, and MCP tools.</p>
         </div>
       </div>
       <div class="two-col">
-        <article class="mode-card dark">
+        <article class="mode-card featured">
           <span class="mode-tag">NEW IN v0.5.0 · DESKTOP GUI</span>
           <h3>Open-LaTeX Desktop (GPUI)</h3>
           <p>100% pure Rust native window with zero WebView, Electron, or Node.js.</p>
           <ul>
-            <li><strong>GPUI 0.3 + gpui-component 1.0</strong> — calm Antigravity dark IDE design on a 4pt/8pt grid.</li>
+            <li><strong>GPUI 0.3 + gpui-component 1.0</strong> — calm precision dark IDE layout on a 4pt/8pt grid.</li>
             <li><strong>Custom TitleBar &amp; Windows .ico</strong> — app icon, taskbar tooltip, and OS window controls.</li>
             <li><strong>Embedded <code>hayro</code> PDF viewer</strong> — pure-Rust rendering with page nav &amp; zoom.</li>
             <li><strong>Real <code>alacritty_terminal</code> pane</strong> — same engine as Zed, full truecolor &amp; scrollback.</li>
@@ -135,7 +161,7 @@
           </div>
         </article>
 
-        <article class="mode-card light">
+        <article class="mode-card">
           <span class="mode-tag">CLI + WEB STUDIO + MCP</span>
           <h3>Open-LaTeX CLI &amp; Web</h3>
           <p>A single self-contained Rust binary for terminal workflows and any coding agent.</p>
@@ -147,7 +173,7 @@
             <li><strong>10 stdio MCP tools</strong> — one-click config for Claude Code, Cursor &amp; Antigravity.</li>
           </ul>
           <div>
-            <a class="btn btn-cobalt" href="downloads.html#cli">Download CLI Binary</a>
+            <a class="btn btn-secondary" href="downloads.html#cli">Download CLI Binary</a>
           </div>
         </article>
       </div>
@@ -159,6 +185,7 @@
     <div class="container">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Architecture</span>
           <h2>Built for humans and coding agents alike.</h2>
           <p>Plain <code>.tex</code> files on disk, live file watching, JSON diagnostics, and stdio MCP let any local agent edit, compile, inspect, and iterate alongside you.</p>
         </div>
@@ -174,27 +201,28 @@
     <div class="container">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Capabilities</span>
           <h2>Everything you need. Nothing bloated.</h2>
           <p>Skip the 4+ GB TeX Live install and slow browser IDEs. Every core feature ships fast, local, and dependency-light.</p>
         </div>
       </div>
       <div class="bento">
-        <div class="card tint-yellow">
+        <div class="card">
           <span class="card-kicker">Compilation</span>
           <h3>Tectonic (~20 MB)</h3>
           <p>Auto-installs via <code>open-latex setup</code>. Pre-cache common packages with <code>Cache .sty</code> for ~0.5 s warm builds.</p>
         </div>
-        <div class="card tint-cobalt">
+        <div class="card">
           <span class="card-kicker">Terminal</span>
           <h3>Real Alacritty Engine</h3>
           <p>Run <code>agy</code>, <code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>opencode</code>, <code>aider</code>, or PowerShell right inside the app.</p>
         </div>
-        <div class="card tint-pink">
+        <div class="card">
           <span class="card-kicker">PDF Cloning</span>
           <h3>Reference Compare &amp; Diff</h3>
           <p>Upload any PDF, overlay side-by-side, score visual similarity with a highlighted BMP diff, and clone with your local CLI agent.</p>
         </div>
-        <div class="card tint-green">
+        <div class="card">
           <span class="card-kicker">Safety</span>
           <h3>Snapshots + LCS Diff</h3>
           <p>Automatic snapshots on every save, delete, template switch, or agent edit — inspect line-by-line diffs before restoring.</p>
@@ -218,6 +246,7 @@
     <div class="container">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Quickstart</span>
           <h2>Up and running in 30 seconds.</h2>
           <p>Pick your operating system for the one-line install and first project commands.</p>
         </div>
@@ -280,7 +309,7 @@ cargo install --path . --force</div>
         <div class="nav-brand">
           <img src="assets/app-icon.jpg" alt="" />
           <span>Open-LaTeX</span>
-          <span class="nav-version" style="color:#000;">v0.5.0</span>
+          <span class="nav-version">v0.5.0</span>
         </div>
         <div class="footer-links">
           <a href="index.html">Home</a>

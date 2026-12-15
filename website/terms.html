@@ -6,6 +6,12 @@
   <title>Terms, Privacy &amp; License — Open-LaTeX</title>
   <meta name="description" content="Terms and Conditions, local-first Privacy Policy, MIT License, and open-source credits for Open-LaTeX." />
   <link rel="icon" type="image/jpeg" href="assets/app-icon.jpg" />
+  <script>
+    if (localStorage.getItem("open_latex_theme") === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  </script>
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -16,7 +22,6 @@
         <span>Open-LaTeX</span>
         <span class="nav-version">v0.5.0</span>
       </a>
-      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
       <div class="nav-links" id="navLinks">
         <a href="index.html">Home</a>
         <a href="index.html#features">Features</a>
@@ -24,16 +29,34 @@
         <a href="downloads.html">Downloads</a>
         <a href="terms.html" class="active">Terms</a>
       </div>
-      <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Switch to Vellum light">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navLinks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
     </nav>
   </div>
 
-  <main class="container" style="padding-top:48px;">
+  <main class="container" style="padding-top:48px; padding-bottom:48px;">
     <div class="section-header">
       <div>
         <div class="eyebrow">
           <span class="eyebrow-dot"></span>
-          <span>LEGAL · LAST UPDATED DECEMBER 2026</span>
+          <span>Legal · Last updated December 2026</span>
         </div>
         <h1>Terms &amp; Conditions, Privacy &amp; License</h1>
         <p>Plain-language terms for using Open-LaTeX. Short version: it is free, open-source MIT software that runs locally on your machine with zero telemetry.</p>
@@ -96,7 +119,7 @@ SOFTWARE.</div>
       </ul>
 
       <h2>6. Changes &amp; Contact</h2>
-      <p>These terms may be updated in future releases via the public repository. Questions, bug reports, or security disclosures can be submitted via <a href="https://github.com/VesperAkshay/open-latex/issues" target="_blank" rel="noopener" style="color:var(--cobalt);font-weight:700;">GitHub Issues ↗</a>.</p>
+      <p>These terms may be updated in future releases via the public repository. Questions, bug reports, or security disclosures can be submitted via <a class="inline-link" href="https://github.com/VesperAkshay/open-latex/issues" target="_blank" rel="noopener">GitHub Issues ↗</a>.</p>
     </article>
   </main>
 
@@ -106,7 +129,7 @@ SOFTWARE.</div>
         <div class="nav-brand">
           <img src="assets/app-icon.jpg" alt="" />
           <span>Open-LaTeX</span>
-          <span class="nav-version" style="color:#000;">v0.5.0</span>
+          <span class="nav-version">v0.5.0</span>
         </div>
         <div class="footer-links">
           <a href="index.html">Home</a>

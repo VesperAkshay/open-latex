@@ -6,6 +6,12 @@
   <title>Downloads — Open-LaTeX v0.5.0</title>
   <meta name="description" content="Download Open-LaTeX CLI and pure-Rust GPUI Desktop App binaries for Windows, macOS, and Linux." />
   <link rel="icon" type="image/jpeg" href="assets/app-icon.jpg" />
+  <script>
+    if (localStorage.getItem("open_latex_theme") === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  </script>
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -16,7 +22,6 @@
         <span>Open-LaTeX</span>
         <span class="nav-version">v0.5.0</span>
       </a>
-      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
       <div class="nav-links" id="navLinks">
         <a href="index.html">Home</a>
         <a href="index.html#features">Features</a>
@@ -24,7 +29,25 @@
         <a href="downloads.html" class="active">Downloads</a>
         <a href="terms.html">Terms</a>
       </div>
-      <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Switch to Vellum light">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navLinks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
     </nav>
   </div>
 
@@ -33,17 +56,18 @@
       <div>
         <div class="eyebrow">
           <span class="eyebrow-dot"></span>
-          <span>LATEST RELEASE · v0.5.0</span>
+          <span>Latest Release · v0.5.0</span>
         </div>
         <h1>Downloads &amp; Setup Guide</h1>
-        <p>Precompiled binaries for Windows, macOS, and Linux built automatically by GitHub Actions. Choose the <strong>GPUI Desktop App</strong> or the <strong>CLI + Web Studio</strong> (or grab both).</p>
+        <p>Precompiled binaries for Windows, macOS, and Linux built automatically by GitHub Actions. Choose the <strong>GPUI Desktop App</strong> or the <strong>CLI + Web Studio</strong> — or install both.</p>
       </div>
     </div>
 
     <!-- GUI Downloads -->
-    <section class="section" id="gui" style="padding-top:12px;">
+    <section class="section section-plain" id="gui">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Desktop GUI</span>
           <h2>Native GPUI Desktop App (<code>open-latex-gui</code>)</h2>
           <p>100% pure-Rust window with embedded <code>hayro</code> PDF viewer, <code>alacritty_terminal</code>, custom dark TitleBar, and taskbar icon.</p>
         </div>
@@ -60,28 +84,28 @@
           </thead>
           <tbody>
             <tr>
-              <td><strong>Windows</strong></td>
-              <td><code>x86_64-pc-windows-msvc</code></td>
-              <td><code>.exe</code> (direct)</td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-x86_64-pc-windows-msvc.exe">Download .exe ↓</a></td>
+              <td data-label="Platform"><strong>Windows</strong></td>
+              <td data-label="Architecture"><code>x86_64-pc-windows-msvc</code></td>
+              <td data-label="Archive"><code>.exe</code> (direct)</td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-x86_64-pc-windows-msvc.exe">Download .exe ↓</a></td>
             </tr>
             <tr>
-              <td><strong>macOS</strong> (Apple Silicon)</td>
-              <td><code>aarch64-apple-darwin</code></td>
-              <td><code>.tar.gz</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-aarch64-apple-darwin.tar.gz">Download ↓</a></td>
+              <td data-label="Platform"><strong>macOS</strong> (Apple Silicon)</td>
+              <td data-label="Architecture"><code>aarch64-apple-darwin</code></td>
+              <td data-label="Archive"><code>.tar.gz</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-aarch64-apple-darwin.tar.gz">Download ↓</a></td>
             </tr>
             <tr>
-              <td><strong>macOS</strong> (Intel)</td>
-              <td><code>x86_64-apple-darwin</code></td>
-              <td><code>.tar.gz</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-x86_64-apple-darwin.tar.gz">Download ↓</a></td>
+              <td data-label="Platform"><strong>macOS</strong> (Intel)</td>
+              <td data-label="Architecture"><code>x86_64-apple-darwin</code></td>
+              <td data-label="Archive"><code>.tar.gz</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-x86_64-apple-darwin.tar.gz">Download ↓</a></td>
             </tr>
             <tr>
-              <td><strong>Linux</strong></td>
-              <td><code>x86_64-unknown-linux-gnu</code></td>
-              <td><code>.tar.gz</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-x86_64-unknown-linux-gnu.tar.gz">Download ↓</a></td>
+              <td data-label="Platform"><strong>Linux</strong></td>
+              <td data-label="Architecture"><code>x86_64-unknown-linux-gnu</code></td>
+              <td data-label="Archive"><code>.tar.gz</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-gui-x86_64-unknown-linux-gnu.tar.gz">Download ↓</a></td>
             </tr>
           </tbody>
         </table>
@@ -89,9 +113,10 @@
     </section>
 
     <!-- CLI Downloads -->
-    <section class="section" id="cli" style="padding-top:12px;">
+    <section class="section" id="cli">
       <div class="section-header">
         <div>
+          <span class="section-kicker">CLI &amp; MCP</span>
           <h2>CLI + Offline Web Studio (<code>open-latex</code>)</h2>
           <p>Includes <code>serve</code>, <code>build --json</code>, <code>init</code>, <code>import</code>, <code>diff</code>, <code>render</code>, <code>warmup</code>, <code>mcp</code> (10 tools), and <code>mcp-install</code>.</p>
         </div>
@@ -108,28 +133,28 @@
           </thead>
           <tbody>
             <tr>
-              <td><strong>Windows</strong></td>
-              <td><code>x86_64-pc-windows-msvc</code></td>
-              <td><code>.zip</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-x86_64-pc-windows-msvc.zip">Download ↓</a></td>
+              <td data-label="Platform"><strong>Windows</strong></td>
+              <td data-label="Architecture"><code>x86_64-pc-windows-msvc</code></td>
+              <td data-label="Archive"><code>.zip</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-x86_64-pc-windows-msvc.zip">Download ↓</a></td>
             </tr>
             <tr>
-              <td><strong>macOS</strong> (Apple Silicon)</td>
-              <td><code>aarch64-apple-darwin</code></td>
-              <td><code>.tar.gz</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-aarch64-apple-darwin.tar.gz">Download ↓</a></td>
+              <td data-label="Platform"><strong>macOS</strong> (Apple Silicon)</td>
+              <td data-label="Architecture"><code>aarch64-apple-darwin</code></td>
+              <td data-label="Archive"><code>.tar.gz</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-aarch64-apple-darwin.tar.gz">Download ↓</a></td>
             </tr>
             <tr>
-              <td><strong>macOS</strong> (Intel)</td>
-              <td><code>x86_64-apple-darwin</code></td>
-              <td><code>.tar.gz</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-x86_64-apple-darwin.tar.gz">Download ↓</a></td>
+              <td data-label="Platform"><strong>macOS</strong> (Intel)</td>
+              <td data-label="Architecture"><code>x86_64-apple-darwin</code></td>
+              <td data-label="Archive"><code>.tar.gz</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-x86_64-apple-darwin.tar.gz">Download ↓</a></td>
             </tr>
             <tr>
-              <td><strong>Linux</strong></td>
-              <td><code>x86_64-unknown-linux-gnu</code></td>
-              <td><code>.tar.gz</code></td>
-              <td><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-x86_64-unknown-linux-gnu.tar.gz">Download ↓</a></td>
+              <td data-label="Platform"><strong>Linux</strong></td>
+              <td data-label="Architecture"><code>x86_64-unknown-linux-gnu</code></td>
+              <td data-label="Archive"><code>.tar.gz</code></td>
+              <td data-label="Download"><a class="dl-link" href="https://github.com/VesperAkshay/open-latex/releases/download/v0.5.0/open-latex-x86_64-unknown-linux-gnu.tar.gz">Download ↓</a></td>
             </tr>
           </tbody>
         </table>
@@ -137,7 +162,7 @@
     </section>
 
     <!-- System Requirements & Linux Deps -->
-    <section class="section" style="padding-top:12px;">
+    <section class="section">
       <div class="two-col">
         <div class="card">
           <span class="card-kicker">Linux GUI Runtime</span>
@@ -145,7 +170,7 @@
           <p>On Ubuntu/Debian, if <code>open-latex-gui</code> asks for Wayland, X11, or Fontconfig libraries:</p>
           <div class="code-block">sudo apt install libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libfontconfig1 libfreetype6</div>
         </div>
-        <div class="card tint-yellow">
+        <div class="card">
           <span class="card-kicker">First-Time Setup</span>
           <h3>Install Tectonic &amp; Cache Packages</h3>
           <p>Run once after downloading to fetch Tectonic (~20 MB) and pre-cache resume, paper, and math <code>.sty</code> files:</p>
@@ -157,25 +182,26 @@ open-latex doctor</div>
     </section>
 
     <!-- Changelog -->
-    <section class="section" style="padding-top:12px;">
+    <section class="section">
       <div class="section-header">
         <div>
+          <span class="section-kicker">Changelog</span>
           <h2>Release Notes</h2>
-          <p>Recent milestones on <a href="https://github.com/VesperAkshay/open-latex/releases" target="_blank" rel="noopener" style="color:var(--cobalt);font-weight:700;">GitHub Releases ↗</a>.</p>
+          <p>Recent milestones on <a class="inline-link" href="https://github.com/VesperAkshay/open-latex/releases" target="_blank" rel="noopener">GitHub Releases ↗</a>.</p>
         </div>
       </div>
       <div class="bento">
-        <div class="card tint-cobalt">
+        <div class="card">
           <span class="card-kicker">v0.5.0 · Latest</span>
           <h3>Direct Windows GUI .exe &amp; macOS CI Fix</h3>
           <p>Published direct Windows <code>open-latex-gui</code> <code>.exe</code> download, switched macOS CI builds to <code>macos-latest</code>, and added the self-contained GitHub Pages product website.</p>
         </div>
-        <div class="card tint-yellow">
+        <div class="card">
           <span class="card-kicker">v0.3.0</span>
           <h3>Pure-Rust GPUI Desktop App</h3>
-          <p>Added <code>open-latex-gui</code> with Antigravity dark TitleBar, embedded <code>hayro</code> PDF preview, real <code>alacritty_terminal</code> pane, Windows <code>.ico</code> resource, resizable splits, and rapid snapshot ID fix.</p>
+          <p>Added <code>open-latex-gui</code> with custom dark TitleBar, embedded <code>hayro</code> PDF preview, real <code>alacritty_terminal</code> pane, Windows <code>.ico</code> resource, resizable splits, and rapid snapshot ID fix.</p>
         </div>
-        <div class="card tint-yellow">
+        <div class="card">
           <span class="card-kicker">v0.2.0</span>
           <h3>History, Switcher &amp; Offline Fonts</h3>
           <p>Added all 20 KaTeX <code>.woff2</code> glyph fonts, pure-Rust <code>synctex.gz</code> parser, LCS snapshot diff modal, Git history tab, live multi-project switcher, and real screenshot + SVGs.</p>
@@ -195,7 +221,7 @@ open-latex doctor</div>
         <div class="nav-brand">
           <img src="assets/app-icon.jpg" alt="" />
           <span>Open-LaTeX</span>
-          <span class="nav-version" style="color:#000;">v0.5.0</span>
+          <span class="nav-version">v0.5.0</span>
         </div>
         <div class="footer-links">
           <a href="index.html">Home</a>

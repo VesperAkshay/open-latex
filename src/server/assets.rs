@@ -90,6 +90,7 @@ pub(super) async fn serve_katex_font(AxumPath(name): AxumPath<String>) -> Respon
 pub(super) const VENDOR_XTERM_JS: &[u8] = include_bytes!("../../web/vendor/xterm/xterm.js");
 pub(super) const VENDOR_XTERM_CSS: &[u8] = include_bytes!("../../web/vendor/xterm/xterm.css");
 pub(super) const VENDOR_XTERM_FIT_JS: &[u8] = include_bytes!("../../web/vendor/xterm/addon-fit.js");
+pub(super) const VENDOR_TOKENS_CSS: &[u8] = include_bytes!("../../web/tokens.css");
 
 pub(super) async fn serve_index() -> Html<&'static str> {
     Html(INDEX_HTML)

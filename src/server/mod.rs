@@ -149,6 +149,10 @@ pub async fn run_server(
     let app = Router::new()
         .route("/", get(serve_index))
         .route(
+            "/tokens.css",
+            get(|| serve_static(VENDOR_TOKENS_CSS, "text/css; charset=utf-8")),
+        )
+        .route(
             "/fonts/plus-jakarta-500.woff2",
             get(|| serve_font(FONT_JAKARTA_500)),
         )
