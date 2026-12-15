@@ -1,24 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Open-LaTeX Social Preview">
-  <rect width="1200" height="630" fill="#1D42C8"/>
-  <rect x="24" y="24" width="1152" height="582" rx="34" fill="#1D42C8" stroke="#000" stroke-width="8"/>
-  <rect x="820" y="64" width="316" height="502" rx="28" fill="#FEEF32" stroke="#000" stroke-width="6" transform="rotate(2 978 315)"/>
-  <g transform="translate(978 290) rotate(2)">
-    <circle cx="0" cy="0" r="108" fill="#111319" stroke="#000" stroke-width="6"/>
-    <path d="M0 -68 L52 38 L22 38 L22 68 L-22 68 L-22 38 L-52 38 Z" fill="#6C8CFF"/>
-    <circle cx="0" cy="8" r="12" fill="#FEEF32"/>
-    <rect x="-4" y="-68" width="8" height="66" fill="#111319"/>
-    <text x="0" y="156" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="800" fill="#000">v0.6.0 RELEASE</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Open-LaTeX v0.6.0 — Pure-Rust LaTeX Studio">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#252933" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glow" cx="72%" cy="42%" r="50%">
+      <stop offset="0%" stop-color="#E85D3F" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0E0F12" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="#0E0F12"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="24" y="24" width="1152" height="582" rx="20" fill="none" stroke="#252933" stroke-width="2"/>
+
+  <!-- Left copy -->
+  <g transform="translate(88, 128)">
+    <rect width="232" height="38" rx="19" fill="#1B1E25" stroke="#252933" stroke-width="1.5"/>
+    <circle cx="22" cy="19" r="5" fill="#2EC486"/>
+    <text x="38" y="24" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="14" font-weight="600" fill="#ECEEF2">v0.6.0 · PURE RUST</text>
+
+    <text y="138" font-family="'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif" font-size="82" font-weight="800" fill="#ECEEF2" letter-spacing="-3">Write LaTeX at</text>
+    <text y="226" font-family="'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif" font-size="82" font-weight="800" fill="#E85D3F" letter-spacing="-3">Rust speed.</text>
+    <text y="294" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="22" fill="#9CA3B2">GPUI desktop · offline Web Studio · 10 MCP tools</text>
+    <text y="334" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="18" fill="#636B7A">vesperakshay.github.io/open-latex · MIT License</text>
   </g>
-  <text x="72" y="220" font-family="system-ui, -apple-system, sans-serif" font-size="112" font-weight="900" letter-spacing="-4" fill="#FF4E8E" stroke="#000" stroke-width="6" paint-order="stroke fill">OPEN-LATEX</text>
-  <text x="76" y="294" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#FFFFFF">Pure-Rust LaTeX Studio &amp; Agent IDE</text>
-  <text x="76" y="344" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="500" fill="#DBEAFE">GPUI Desktop App · Local Web Studio · 10 MCP Tools</text>
-  <g transform="translate(76 410)">
-    <rect x="0" y="0" width="190" height="52" rx="26" fill="#FEEF32" stroke="#000" stroke-width="4"/>
-    <text x="95" y="33" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="17" font-weight="800" fill="#000">100% OFFLINE</text>
-    <rect x="208" y="0" width="190" height="52" rx="26" fill="#18B838" stroke="#000" stroke-width="4"/>
-    <text x="303" y="33" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="17" font-weight="800" fill="#000">~0.5s COMPILE</text>
-    <rect x="416" y="0" width="210" height="52" rx="26" fill="#FFFFFF" stroke="#000" stroke-width="4"/>
-    <text x="521" y="33" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="17" font-weight="800" fill="#000">ALACRITTY PTY</text>
+
+  <!-- Right nib emblem -->
+  <g transform="translate(848, 185)">
+    <rect width="248" height="248" rx="44" fill="#14161B" stroke="#252933" stroke-width="2"/>
+    <path d="M124 44 L178 124 L148 198 L100 198 L70 124 Z" fill="#E85D3F"/>
+    <line x1="124" y1="44" x2="124" y2="132" stroke="#ECEEF2" stroke-width="5.5"/>
+    <circle cx="124" cy="140" r="12" fill="#0E0F12" stroke="#ECEEF2" stroke-width="5"/>
+    <path d="M76 150 L124 208 L172 150" fill="none" stroke="#ECEEF2" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/>
   </g>
-  <text x="76" y="546" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="700" fill="#FEEF32">VESPERAKSHAY/OPEN-LATEX · MIT LICENSE</text>
 </svg>
