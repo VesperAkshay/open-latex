@@ -17,8 +17,8 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::TaskExt as _;
 use gpui_kit::{
-    div, img, px, rgb, size, AppContext as _, Context, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    div, img, px, rgb, size, AppContext as _, ClipboardItem, Context, FocusHandle, FontWeight,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowOptions,
 };
 
@@ -55,6 +55,12 @@ struct OpenLatexDesktop {
     auto_compile_due: Option<Instant>,
     cursor_pos: usize,
     sel_anchor: Option<usize>,
+    undo_stack: Vec<(String, usize)>,
+    redo_stack: Vec<(String, usize)>,
+    find_open: bool,
+    find_query: String,
+    find_match_idx: usize,
+    palette_open: bool,
     auto_compile: bool,
     editor_scroll_line: usize,
     editor_focus: FocusHandle,
@@ -175,6 +181,12 @@ impl OpenLatexDesktop {
             auto_compile_due: None,
             cursor_pos: 0,
             sel_anchor: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            find_open: false,
+            find_query: String::new(),
+            find_match_idx: 0,
+            palette_open: false,
             auto_compile: true,
             editor_scroll_line: 0,
             editor_focus,
@@ -211,6 +223,191 @@ impl OpenLatexDesktop {
         self.files = project::list_files(&self.root).unwrap_or_default();
         self.snapshots = snapshots::list_snapshots(&self.root).unwrap_or_default();
         self.git_history = snapshots::git_history(&self.root);
+    }
+
+    pub(super) fn send_error_to_agent(
+        &mut self,
+        formatted: String,
+        file: Option<String>,
+        line: Option<u32>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut prompt = format!("Fix this LaTeX compile issue:\n{formatted}\n");
+        if let (Some(rel), Some(ln)) = (file.as_deref(), line) {
+            if let Ok(content) = project::read_text_file(&self.root, rel) {
+                let lines: Vec<&str> = content.lines().collect();
+                let target = (ln as usize).saturating_sub(1);
+                let start = target.saturating_sub(10);
+                let end = (target + 11).min(lines.len());
+                if start < end {
+                    prompt.push_str(&format!("\nContext ({rel}):\n"));
+                    for (idx, text) in lines[start..end].iter().enumerate() {
+                        prompt.push_str(&format!("{:>4}: {text}\n", start + idx + 1));
+                    }
+                }
+            }
+        }
+        let term_running = self
+            .terminal
+            .as_ref()
+            .map(|t| !t.exited.load(Ordering::SeqCst))
+            .unwrap_or(false);
+        if term_running {
+            if let Some(term) = &self.terminal {
+                let mut payload = prompt.into_bytes();
+                payload.push(b'\r');
+                term.write_bytes(payload);
+            }
+            self.bottom_tab = BottomTab::Agent;
+            self.status_text = "Sent compile error to agent terminal".to_string();
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_string(prompt));
+            self.status_text =
+                "Copied fix prompt to clipboard (start terminal to send directly)".to_string();
+        }
+    }
+
+    pub(super) fn revert_latest_snapshot(&mut self) {
+        let Some(latest_id) = self.snapshots.first().map(|s| s.id.clone()) else {
+            self.status_text = "No snapshots available to revert".to_string();
+            return;
+        };
+        match snapshots::restore_snapshot(&self.root, &latest_id) {
+            Ok(restored) => {
+                self.reload_project_meta();
+                if self.active_file.as_deref() == Some(restored.path.as_str()) {
+                    if let Ok(content) = project::read_text_file(&self.root, &restored.path) {
+                        self.source_text = content;
+                        self.dirty = false;
+                        self.auto_compile_due = None;
+                        self.clamp_cursor();
+                    }
+                }
+                self.status_text = format!("Reverted {} to snapshot {}", restored.path, latest_id);
+            }
+            Err(e) => {
+                self.status_text = format!("Snapshot revert failed: {e}");
+            }
+        }
+    }
+
+    fn render_command_palette(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .absolute()
+            .top(px(82.0))
+            .right(px(20.0))
+            .w(px(260.0))
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_2()
+            .rounded_md()
+            .bg(rgb(BG_CHROME))
+            .border_1()
+            .border_color(rgb(ACCENT))
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(TEXT_MUTED))
+                    .child("COMMANDS (Ctrl+K)"),
+            )
+            .child(
+                Button::new("cmd-compile")
+                    .label("Compile")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        this.start_compile();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-save")
+                    .label("Save File")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        this.save_active_file();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-toggle-auto")
+                    .label("Toggle Auto-Compile")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        this.auto_compile = !this.auto_compile;
+                        this.status_text = if this.auto_compile {
+                            "Auto-compile on save enabled".to_string()
+                        } else {
+                            "Auto-compile on save disabled".to_string()
+                        };
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-toggle-find")
+                    .label("Toggle Find")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        this.toggle_find();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-fix-error")
+                    .label("Fix Latest Error")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        let diag = this.last_compile.as_ref().and_then(|c| {
+                            c.diagnostics
+                                .iter()
+                                .find(|d| d.severity == "error")
+                                .or_else(|| c.diagnostics.first())
+                                .cloned()
+                        });
+                        if let Some(d) = diag {
+                            let loc = match (&d.file, d.line) {
+                                (Some(f), Some(l)) => format!("{f}:{l}: "),
+                                (Some(f), None) => format!("{f}: "),
+                                _ => String::new(),
+                            };
+                            let formatted = format!("[{}] {loc}{}", d.severity, d.message);
+                            this.send_error_to_agent(formatted, d.file, d.line, cx);
+                        } else {
+                            this.status_text = "No compile errors to fix".to_string();
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-install-mcp")
+                    .label("Install MCP")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        this.install_mcp_all();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-start-term")
+                    .label("Start Terminal")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        this.start_agent();
+                        this.bottom_tab = BottomTab::Agent;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("cmd-close")
+                    .label("Close")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.palette_open = false;
+                        cx.notify();
+                    })),
+            )
     }
 
     fn start_compile(&mut self) {
@@ -479,10 +676,21 @@ impl Render for OpenLatexDesktop {
         self.poll_compile();
         self.sync_terminal_size(window);
         div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(rgb(BG_CANVAS))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                let cmd = ev.keystroke.modifiers.control || ev.keystroke.modifiers.platform;
+                if cmd && ev.keystroke.key.eq_ignore_ascii_case("k") {
+                    this.palette_open = !this.palette_open;
+                    cx.notify();
+                } else if this.palette_open && ev.keystroke.key == "escape" {
+                    this.palette_open = false;
+                    cx.notify();
+                }
+            }))
             .child(self.render_header())
             .child(self.render_toolbar(cx))
             .child(
@@ -520,6 +728,11 @@ impl Render for OpenLatexDesktop {
                         ),
                 ),
             )
+            .child(if self.palette_open {
+                self.render_command_palette(cx).into_any_element()
+            } else {
+                div().into_any_element()
+            })
     }
 }
 

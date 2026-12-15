@@ -13,6 +13,8 @@ use super::syntax::tokenize_latex_line;
 use super::theme::{ACCENT, BG_CANVAS, BG_CHROME, BORDER, SEL_BG, TEXT_DIM, TEXT_PRIMARY};
 use super::OpenLatexDesktop;
 
+const MAX_UNDO: usize = 100;
+
 impl OpenLatexDesktop {
     pub(super) fn editor_visible_lines(&self) -> usize {
         let est_bottom_h = (self.viewport_h * 0.35).clamp(96.0, 680.0);
@@ -29,6 +31,9 @@ impl OpenLatexDesktop {
             self.cursor_pos = 0;
             self.sel_anchor = None;
             self.editor_scroll_line = 0;
+            self.undo_stack.clear();
+            self.redo_stack.clear();
+            self.find_match_idx = 0;
             self.status_text = format!("Opened {rel_path}");
         }
     }
@@ -161,7 +166,135 @@ impl OpenLatexDesktop {
         }
     }
 
+    pub(super) fn push_undo(&mut self) {
+        self.undo_stack
+            .push((self.source_text.clone(), self.cursor_pos));
+        if self.undo_stack.len() > MAX_UNDO {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
+    pub(super) fn undo(&mut self) {
+        let Some((text, cursor)) = self.undo_stack.pop() else {
+            self.status_text = "Nothing to undo".to_string();
+            return;
+        };
+        self.redo_stack
+            .push((self.source_text.clone(), self.cursor_pos));
+        if self.redo_stack.len() > MAX_UNDO {
+            self.redo_stack.remove(0);
+        }
+        self.source_text = text;
+        self.cursor_pos = cursor;
+        self.clamp_cursor();
+        self.sel_anchor = None;
+        self.mark_dirty();
+        self.ensure_cursor_visible();
+        self.status_text = "Undid edit".to_string();
+    }
+
+    pub(super) fn redo(&mut self) {
+        let Some((text, cursor)) = self.redo_stack.pop() else {
+            self.status_text = "Nothing to redo".to_string();
+            return;
+        };
+        self.undo_stack
+            .push((self.source_text.clone(), self.cursor_pos));
+        if self.undo_stack.len() > MAX_UNDO {
+            self.undo_stack.remove(0);
+        }
+        self.source_text = text;
+        self.cursor_pos = cursor;
+        self.clamp_cursor();
+        self.sel_anchor = None;
+        self.mark_dirty();
+        self.ensure_cursor_visible();
+        self.status_text = "Redid edit".to_string();
+    }
+
+    pub(super) fn find_matches(&self) -> Vec<(usize, usize)> {
+        if self.find_query.is_empty() {
+            return Vec::new();
+        }
+        let q = &self.find_query;
+        if q.is_ascii() {
+            let q_bytes = q.to_ascii_lowercase().into_bytes();
+            let text_bytes = self.source_text.as_bytes();
+            let q_len = q_bytes.len();
+            if q_len > text_bytes.len() {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i + q_len <= text_bytes.len() {
+                if text_bytes[i..i + q_len]
+                    .iter()
+                    .zip(q_bytes.iter())
+                    .all(|(a, b)| a.to_ascii_lowercase() == *b)
+                {
+                    out.push((i, i + q_len));
+                    i += q_len;
+                } else {
+                    i += 1;
+                }
+            }
+            out
+        } else {
+            self.source_text
+                .match_indices(q.as_str())
+                .map(|(s, m)| (s, s + m.len()))
+                .collect()
+        }
+    }
+
+    pub(super) fn jump_to_find_match(&mut self, idx: usize) {
+        let matches = self.find_matches();
+        if matches.is_empty() {
+            self.find_match_idx = 0;
+            return;
+        }
+        let clamped = idx % matches.len();
+        self.find_match_idx = clamped;
+        let (start, end) = matches[clamped];
+        self.sel_anchor = Some(start);
+        self.cursor_pos = end;
+        self.clamp_cursor();
+        self.ensure_cursor_visible();
+    }
+
+    pub(super) fn find_next(&mut self) {
+        let count = self.find_matches().len();
+        if count == 0 {
+            self.find_match_idx = 0;
+            return;
+        }
+        self.jump_to_find_match((self.find_match_idx + 1) % count);
+    }
+
+    pub(super) fn find_prev(&mut self) {
+        let count = self.find_matches().len();
+        if count == 0 {
+            self.find_match_idx = 0;
+            return;
+        }
+        self.jump_to_find_match((self.find_match_idx + count - 1) % count);
+    }
+
+    pub(super) fn toggle_find(&mut self) {
+        self.find_open = !self.find_open;
+        if self.find_open {
+            if let Some(sel) = self.selected_text() {
+                if !sel.contains('\n') && sel.len() <= 80 {
+                    self.find_query = sel;
+                }
+            }
+            self.jump_to_find_match(0);
+        }
+    }
+
     pub(super) fn insert_text(&mut self, text: &str) {
+        self.push_undo();
         self.delete_selection();
         self.clamp_cursor();
         self.source_text.insert_str(self.cursor_pos, text);
@@ -180,6 +313,18 @@ impl OpenLatexDesktop {
         if cmd {
             if key.eq_ignore_ascii_case("s") {
                 self.save_active_file();
+            } else if key.eq_ignore_ascii_case("f") {
+                self.toggle_find();
+            } else if key.eq_ignore_ascii_case("k") {
+                self.palette_open = !self.palette_open;
+            } else if key.eq_ignore_ascii_case("z") {
+                if shift {
+                    self.redo();
+                } else {
+                    self.undo();
+                }
+            } else if key.eq_ignore_ascii_case("y") {
+                self.redo();
             } else if key.eq_ignore_ascii_case("a") {
                 self.sel_anchor = Some(0);
                 self.cursor_pos = self.source_text.len();
@@ -191,6 +336,7 @@ impl OpenLatexDesktop {
             } else if key.eq_ignore_ascii_case("x") {
                 if let Some(text) = self.selected_text() {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    self.push_undo();
                     self.delete_selection();
                     self.status_text = "Cut selection".to_string();
                 }
@@ -204,6 +350,39 @@ impl OpenLatexDesktop {
         }
 
         if keystroke.modifiers.alt {
+            return;
+        }
+
+        if self.find_open {
+            match key {
+                "escape" => self.find_open = false,
+                "enter" => {
+                    if shift {
+                        self.find_prev();
+                    } else {
+                        self.find_next();
+                    }
+                }
+                "backspace" => {
+                    self.find_query.pop();
+                    self.jump_to_find_match(0);
+                }
+                "space" => {
+                    self.find_query.push(' ');
+                    self.jump_to_find_match(0);
+                }
+                _ => {
+                    if let Some(ch) = &keystroke.key_char {
+                        if !ch.is_empty() && !ch.chars().any(|c| c.is_control()) {
+                            self.find_query.push_str(ch);
+                            self.jump_to_find_match(0);
+                        }
+                    } else if key.chars().count() == 1 && !key.chars().any(|c| c.is_control()) {
+                        self.find_query.push_str(key);
+                        self.jump_to_find_match(0);
+                    }
+                }
+            }
             return;
         }
 
@@ -225,20 +404,26 @@ impl OpenLatexDesktop {
             "space" => self.insert_text(" "),
             "tab" => self.insert_text("  "),
             "backspace" => {
-                if !self.delete_selection() && self.cursor_pos > 0 {
-                    let prev = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
-                    self.source_text.drain(prev..self.cursor_pos);
-                    self.cursor_pos = prev;
-                    self.mark_dirty();
-                    self.ensure_cursor_visible();
+                if self.selection_range().is_some() || self.cursor_pos > 0 {
+                    self.push_undo();
+                    if !self.delete_selection() && self.cursor_pos > 0 {
+                        let prev = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
+                        self.source_text.drain(prev..self.cursor_pos);
+                        self.cursor_pos = prev;
+                        self.mark_dirty();
+                        self.ensure_cursor_visible();
+                    }
                 }
             }
             "delete" => {
-                if !self.delete_selection() && self.cursor_pos < self.source_text.len() {
-                    let next = Self::next_char_boundary(&self.source_text, self.cursor_pos);
-                    self.source_text.drain(self.cursor_pos..next);
-                    self.mark_dirty();
-                    self.ensure_cursor_visible();
+                if self.selection_range().is_some() || self.cursor_pos < self.source_text.len() {
+                    self.push_undo();
+                    if !self.delete_selection() && self.cursor_pos < self.source_text.len() {
+                        let next = Self::next_char_boundary(&self.source_text, self.cursor_pos);
+                        self.source_text.drain(self.cursor_pos..next);
+                        self.mark_dirty();
+                        self.ensure_cursor_visible();
+                    }
                 }
             }
             "left" => {
@@ -415,6 +600,19 @@ impl OpenLatexDesktop {
             })
             .collect();
 
+        let find_open = self.find_open;
+        let find_query = self.find_query.clone();
+        let find_total = if find_open {
+            self.find_matches().len()
+        } else {
+            0
+        };
+        let find_label = if find_total == 0 {
+            "0/0".to_string()
+        } else {
+            format!("{}/{}", (self.find_match_idx % find_total) + 1, find_total)
+        };
+
         div()
             .size_full()
             .flex()
@@ -476,6 +674,82 @@ impl OpenLatexDesktop {
                             ),
                     ),
             )
+            .child(if find_open {
+                div()
+                    .id("editor-find-bar")
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .px_4()
+                    .py_1p5()
+                    .bg(rgb(BG_CHROME))
+                    .border_b_1()
+                    .border_color(rgb(BORDER))
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(ACCENT))
+                                    .child("Find"),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_md()
+                                    .bg(rgb(BG_CANVAS))
+                                    .border_1()
+                                    .border_color(rgb(ACCENT))
+                                    .text_xs()
+                                    .text_color(rgb(if find_query.is_empty() {
+                                        TEXT_DIM
+                                    } else {
+                                        TEXT_PRIMARY
+                                    }))
+                                    .child(if find_query.is_empty() {
+                                        "Type to find…".to_string()
+                                    } else {
+                                        find_query
+                                    }),
+                            )
+                            .child(div().text_xs().text_color(rgb(TEXT_DIM)).child(find_label)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(Button::new("find-prev-btn").label("Prev").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.find_prev();
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(Button::new("find-next-btn").label("Next").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.find_next();
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(Button::new("find-close-btn").label("Close").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.find_open = false;
+                                    cx.notify();
+                                }),
+                            )),
+                    )
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            })
             .child(
                 div()
                     .id("latex-editor-surface")

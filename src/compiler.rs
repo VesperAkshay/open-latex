@@ -84,6 +84,7 @@ pub fn doctor() -> DoctorReport {
     let lualatex = find_binary("lualatex").map(|p| p.display().to_string());
     let pdftoppm = find_binary("pdftoppm").map(|p| p.display().to_string());
     let pdftotext = find_binary("pdftotext").map(|p| p.display().to_string());
+    let typst = find_binary("typst");
 
     let ready = tectonic.is_some() || pdflatex.is_some() || xelatex.is_some() || lualatex.is_some();
     let mut hints: Vec<String> = Vec::new();
@@ -94,6 +95,11 @@ pub fn doctor() -> DoctorReport {
         );
     } else {
         hints.push("Ready to compile LaTeX documents.".to_string());
+    }
+    if typst.is_some() {
+        hints.push("Typst engine available for `.typ` files.".to_string());
+    } else {
+        hints.push("Optional for `.typ` files: install `typst`.".to_string());
     }
     if pdftoppm.is_none() || pdftotext.is_none() {
         let poppler_cmd = if cfg!(target_os = "windows") {
@@ -242,6 +248,10 @@ pub fn compile_project(
         .unwrap_or_else(|| project::find_main_tex(root));
     let timestamp = Utc::now().to_rfc3339();
 
+    if main.to_ascii_lowercase().ends_with(".typ") {
+        return compile_typst(root, &main, start, timestamp);
+    }
+
     let (engine_name, engine_bin) = match select_engine(preferred_engine) {
         Ok(pair) => pair,
         Err(e) => {
@@ -383,6 +393,146 @@ pub fn render_pdf_page(pdf: &Path, page: u32, out_png: &Path) -> Result<PathBuf>
     Ok(out_png.to_path_buf())
 }
 
+fn compile_typst(root: &Path, main: &str, start: Instant, timestamp: String) -> CompileResult {
+    let typst_bin = match find_binary("typst") {
+        Some(bin) => bin,
+        None => {
+            let msg = "Typst compiler ('typst') was not found on PATH or in ~/.open-latex/bin. Install Typst to compile .typ files.".to_string();
+            return CompileResult {
+                ok: false,
+                engine: "typst".to_string(),
+                main_tex: main.to_string(),
+                pdf_path: None,
+                duration_ms: start.elapsed().as_millis(),
+                timestamp,
+                diagnostics: vec![Diagnostic {
+                    severity: "error".to_string(),
+                    file: Some(main.to_string()),
+                    line: None,
+                    message: msg.clone(),
+                }],
+                log_tail: msg,
+            };
+        }
+    };
+
+    let build_dir = root.join("build");
+    let _ = fs::create_dir_all(&build_dir);
+    let main_path = root.join(main);
+    let pdf_path = project::output_pdf_path(root, main);
+    if let Some(parent) = pdf_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    let output_res = Command::new(&typst_bin)
+        .current_dir(root)
+        .arg("compile")
+        .arg(&main_path)
+        .arg(&pdf_path)
+        .output();
+
+    let duration_ms = start.elapsed().as_millis();
+
+    match output_res {
+        Ok(out) => {
+            let combined = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let diagnostics = parse_typst_diagnostics(&combined);
+            let ok = out.status.success() && pdf_path.exists();
+            let log_tail = tail_lines(&combined, 60);
+
+            CompileResult {
+                ok,
+                engine: "typst".to_string(),
+                main_tex: main.to_string(),
+                pdf_path: if ok {
+                    Some(
+                        pdf_path
+                            .strip_prefix(root)
+                            .unwrap_or(&pdf_path)
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    )
+                } else {
+                    None
+                },
+                duration_ms,
+                timestamp,
+                diagnostics,
+                log_tail,
+            }
+        }
+        Err(e) => CompileResult {
+            ok: false,
+            engine: "typst".to_string(),
+            main_tex: main.to_string(),
+            pdf_path: None,
+            duration_ms,
+            timestamp,
+            diagnostics: vec![Diagnostic {
+                severity: "error".to_string(),
+                file: Some(main.to_string()),
+                line: None,
+                message: format!("Failed to spawn typst compiler: {e}"),
+            }],
+            log_tail: e.to_string(),
+        },
+    }
+}
+
+fn parse_typst_diagnostics(log: &str) -> Vec<Diagnostic> {
+    let mut diags: Vec<Diagnostic> = Vec::new();
+    for raw_line in log.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("error:") {
+            let (file, ln, msg) = extract_file_line(rest.trim());
+            diags.push(Diagnostic {
+                severity: "error".to_string(),
+                file,
+                line: ln,
+                message: msg,
+            });
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("warning:") {
+            let (file, ln, msg) = extract_file_line(rest.trim());
+            diags.push(Diagnostic {
+                severity: "warning".to_string(),
+                file,
+                line: ln,
+                message: msg,
+            });
+            continue;
+        }
+        // Attach Typst location lines (`┌─ main.typ:12:3` or `--> main.typ:12:3`)
+        // to the preceding diagnostic when it does not yet have a line number.
+        let loc_rest = line
+            .strip_prefix("┌─")
+            .or_else(|| line.strip_prefix("-->"))
+            .map(str::trim);
+        if let Some(loc) = loc_rest {
+            if let Some(last) = diags.last_mut() {
+                if last.line.is_none() {
+                    let parts: Vec<&str> = loc.split(':').collect();
+                    if parts.len() >= 2 {
+                        if let Ok(line_num) = parts[1].trim().parse::<u32>() {
+                            last.file = Some(parts[0].trim().to_string());
+                            last.line = Some(line_num);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    diags
+}
+
 fn parse_diagnostics(log: &str) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     for raw_line in log.lines() {
@@ -501,5 +651,28 @@ error: main.tex:12: Undefined control sequence
         assert_eq!(diags[1].line, Some(12));
         assert_eq!(diags[2].severity, "error");
         assert_eq!(diags[2].message, "Missing $ inserted.");
+    }
+
+    #[test]
+    fn parses_typst_diagnostics() {
+        let sample = "\
+error: unknown variable: foo
+  ┌─ main.typ:12:3
+  │
+12 │ #foo
+  │  ^^^
+warning: unused import
+  --> utils.typ:4:1
+";
+        let diags = parse_typst_diagnostics(sample);
+        assert_eq!(diags.len(), 2);
+        assert_eq!(diags[0].severity, "error");
+        assert_eq!(diags[0].file.as_deref(), Some("main.typ"));
+        assert_eq!(diags[0].line, Some(12));
+        assert_eq!(diags[0].message, "unknown variable: foo");
+        assert_eq!(diags[1].severity, "warning");
+        assert_eq!(diags[1].file.as_deref(), Some("utils.typ"));
+        assert_eq!(diags[1].line, Some(4));
+        assert_eq!(diags[1].message, "unused import");
     }
 }

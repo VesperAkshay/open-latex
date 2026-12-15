@@ -451,24 +451,38 @@ impl OpenLatexDesktop {
                         .join("\n");
                     let log_tail = c.log_tail.clone();
                     let diag_count_copy = c.diagnostics.len();
-                    let rows: Vec<(String, String, Option<(String, u32)>, String)> = c
+                    let fmt_diag =
+                        |sev: &str, file: &Option<String>, line: Option<u32>, msg: &str| match (
+                            file, line,
+                        ) {
+                            (Some(f), Some(l)) => format!("[{sev}] {f}:{l}: {msg}"),
+                            (Some(f), None) => format!("[{sev}] {f}: {msg}"),
+                            _ => format!("[{sev}] {msg}"),
+                        };
+                    let latest_diag = c
+                        .diagnostics
+                        .iter()
+                        .find(|d| d.severity.eq_ignore_ascii_case("error"))
+                        .or_else(|| c.diagnostics.first());
+                    let latest_fix = latest_diag.map(|d| {
+                        (
+                            fmt_diag(&d.severity, &d.file, d.line, &d.message),
+                            d.file.clone(),
+                            d.line,
+                        )
+                    });
+                    let rows: Vec<(String, String, Option<String>, Option<u32>, String)> = c
                         .diagnostics
                         .iter()
                         .map(|d| {
-                            let loc = match (&d.file, d.line) {
-                                (Some(f), Some(l)) => Some((f.clone(), l)),
-                                _ => None,
-                            };
-                            let formatted = match (&d.file, d.line) {
-                                (Some(f), Some(l)) => {
-                                    format!("[{}] {f}:{l}: {}", d.severity, d.message)
-                                }
-                                (Some(f), None) => {
-                                    format!("[{}] {f}: {}", d.severity, d.message)
-                                }
-                                _ => format!("[{}] {}", d.severity, d.message),
-                            };
-                            (d.severity.clone(), d.message.clone(), loc, formatted)
+                            let formatted = fmt_diag(&d.severity, &d.file, d.line, &d.message);
+                            (
+                                d.severity.clone(),
+                                d.message.clone(),
+                                d.file.clone(),
+                                d.line,
+                                formatted,
+                            )
                         })
                         .collect();
 
@@ -496,6 +510,23 @@ impl OpenLatexDesktop {
                                         .flex()
                                         .items_center()
                                         .gap_1p5()
+                                        .child(if let Some((fmt, file_opt, line_opt)) = latest_fix {
+                                            Button::new("diag-fix-latest-btn")
+                                                .primary()
+                                                .label("Fix Latest")
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.send_error_to_agent(
+                                                        fmt.clone(),
+                                                        file_opt.clone(),
+                                                        line_opt,
+                                                        cx,
+                                                    );
+                                                    cx.notify();
+                                                }))
+                                                .into_any_element()
+                                        } else {
+                                            div().into_any_element()
+                                        })
                                         .child(
                                             Button::new("diag-copy-all-btn")
                                                 .label("Copy All")
@@ -535,10 +566,14 @@ impl OpenLatexDesktop {
                                 .flex_col()
                                 .gap_1()
                                 .children(rows.into_iter().enumerate().map(
-                                    |(idx, (sev, msg, loc, formatted))| {
+                                    |(idx, (sev, msg, file_opt, line_opt, formatted))| {
                                         let is_err = sev.eq_ignore_ascii_case("error");
                                         let sev_color = if is_err { ERR_RED } else { ACCENT };
-                                        let loc_el = if let Some((file, line)) = loc {
+                                        let file_opt_fix = file_opt.clone();
+                                        let formatted_copy = formatted.clone();
+                                        let loc_el = if let (Some(file), Some(line)) =
+                                            (file_opt, line_opt)
+                                        {
                                             let label = format!("{file}:{line}");
                                             div()
                                                 .id(("diag-loc", idx))
@@ -600,18 +635,43 @@ impl OpenLatexDesktop {
                                                     ),
                                             )
                                             .child(
-                                                Button::new(("diag-copy-row", idx))
-                                                    .label("Copy")
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                                        cx.write_to_clipboard(
-                                                            ClipboardItem::new_string(
-                                                                formatted.clone(),
-                                                            ),
-                                                        );
-                                                        this.status_text =
-                                                            "Copied error to clipboard".to_string();
-                                                        cx.notify();
-                                                    })),
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_1p5()
+                                                    .child(
+                                                        Button::new(("diag-fix-row", idx))
+                                                            .primary()
+                                                            .label("Fix")
+                                                            .on_click(cx.listener(
+                                                                move |this, _, _, cx| {
+                                                                    this.send_error_to_agent(
+                                                                        formatted.clone(),
+                                                                        file_opt_fix.clone(),
+                                                                        line_opt,
+                                                                        cx,
+                                                                    );
+                                                                    cx.notify();
+                                                                },
+                                                            )),
+                                                    )
+                                                    .child(
+                                                        Button::new(("diag-copy-row", idx))
+                                                            .label("Copy")
+                                                            .on_click(cx.listener(
+                                                                move |this, _, _, cx| {
+                                                                    cx.write_to_clipboard(
+                                                                        ClipboardItem::new_string(
+                                                                            formatted_copy.clone(),
+                                                                        ),
+                                                                    );
+                                                                    this.status_text =
+                                                                        "Copied error to clipboard"
+                                                                            .to_string();
+                                                                    cx.notify();
+                                                                },
+                                                            )),
+                                                    ),
                                             )
                                     },
                                 )),
@@ -625,6 +685,114 @@ impl OpenLatexDesktop {
                     .child(self.status_text.clone())
                     .into_any_element()
             }
+        } else if self.bottom_tab == BottomTab::Snapshots {
+            let snap_count = self.snapshots.len();
+            let latest_summary = self
+                .snapshots
+                .first()
+                .map(|s| format!("latest: {} ({}) · {}", s.path, s.reason, s.timestamp))
+                .unwrap_or_else(|| "no snapshots yet".to_string());
+            let snap_rows: Vec<(String, String, String, u64)> = self
+                .snapshots
+                .iter()
+                .take(20)
+                .map(|s| {
+                    (
+                        s.path.clone(),
+                        s.reason.clone(),
+                        s.timestamp.clone(),
+                        s.size,
+                    )
+                })
+                .collect();
+
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_DIM))
+                                .child(format!("{snap_count} snapshot(s) — {latest_summary}")),
+                        )
+                        .child(if snap_count > 0 {
+                            Button::new("snap-revert-latest-btn")
+                                .label("Revert Latest")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.revert_latest_snapshot();
+                                    cx.notify();
+                                }))
+                                .into_any_element()
+                        } else {
+                            div().into_any_element()
+                        }),
+                )
+                .child(if snap_rows.is_empty() {
+                    div()
+                        .text_xs()
+                        .text_color(rgb(TEXT_MUTED))
+                        .child("No snapshots yet.")
+                        .into_any_element()
+                } else {
+                    div()
+                        .id("snapshots-list")
+                        .flex_1()
+                        .overflow_scroll()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children(snap_rows.into_iter().map(|(path, reason, ts, size)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .px_2p5()
+                                .py_1p5()
+                                .rounded_md()
+                                .bg(rgb(BG_CANVAS))
+                                .border_1()
+                                .border_color(rgb(BORDER))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .overflow_hidden()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(TEXT_PRIMARY))
+                                                .child(path),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(TEXT_MUTED))
+                                                .child(reason),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_DIM))
+                                        .child(format!("{ts} · {size} B")),
+                                )
+                        }))
+                        .into_any_element()
+                })
+                .into_any_element()
         } else {
             div()
                 .text_xs()

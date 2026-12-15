@@ -1,3 +1,4 @@
+pub mod bibtex;
 pub mod clone_pdf;
 pub mod compiler;
 pub mod diff_pdf;
