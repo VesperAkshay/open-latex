@@ -4,10 +4,15 @@ default-members = ["."]
 
 [package]
 name = "open-latex"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 description = "Fast local LaTeX editor with Tectonic compilation, PDF-to-LaTeX cloning handoff, and native local coding agent support (CLI + MCP)"
 license = "MIT"
+repository = "https://github.com/VesperAkshay/open-latex"
+homepage = "https://vesperakshay.github.io/open-latex/"
+readme = "README.md"
+keywords = ["latex", "tectonic", "pdf", "editor", "mcp"]
+categories = ["command-line-utilities", "development-tools", "text-processing"]
 
 [[bin]]
 name = "open-latex"

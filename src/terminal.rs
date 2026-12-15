@@ -38,7 +38,9 @@ pub async fn handle_terminal_ws(
         Err(e) => {
             let (mut tx, _) = socket.split();
             let _ = tx
-                .send(Message::Text(format!("\r\n[open-latex] Failed to open PTY: {e}\r\n").into()))
+                .send(Message::Text(
+                    format!("\r\n[open-latex] Failed to open PTY: {e}\r\n").into(),
+                ))
                 .await;
             return;
         }
@@ -50,7 +52,9 @@ pub async fn handle_terminal_ws(
         Err(e) => {
             let (mut tx, _) = socket.split();
             let _ = tx
-                .send(Message::Text(format!("\r\n[open-latex] Failed to spawn terminal: {e}\r\n").into()))
+                .send(Message::Text(
+                    format!("\r\n[open-latex] Failed to spawn terminal: {e}\r\n").into(),
+                ))
                 .await;
             return;
         }
@@ -178,7 +182,8 @@ fn build_command(project_root: &Path, agent_id: Option<&str>) -> CommandBuilder 
                 bin
             )
         } else {
-            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; chcp 65001 >$null".to_string()
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; chcp 65001 >$null"
+                .to_string()
         };
         cmd.args(["-NoLogo", "-NoExit", "-Command", &startup]);
         cmd.env("TERM", "xterm-256color");

@@ -1,9 +1,11 @@
 [package]
 name = "open-latex-gui"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 description = "Pure-Rust native desktop studio for open-latex powered by GPUI and gpui-component (gpui-kit 1.0)"
 license = "MIT"
+repository = "https://github.com/VesperAkshay/open-latex"
+homepage = "https://vesperakshay.github.io/open-latex/"
 
 [[bin]]
 name = "open-latex-gui"

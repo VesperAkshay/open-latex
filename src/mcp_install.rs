@@ -71,27 +71,14 @@ pub fn install_mcp_config(project_root: &Path, target: &str) -> Result<Vec<PathB
             _ => bail!("Unknown target '{t}'. Use: all, claude, cursor, antigravity"),
         };
 
-        let mut root_obj = if config_path.exists() {
+        let root_obj = if config_path.exists() {
             let raw = fs::read_to_string(&config_path)?;
             serde_json::from_str::<Value>(&raw).unwrap_or_else(|_| json!({}))
         } else {
             json!({})
         };
 
-        if !root_obj.is_object() {
-            root_obj = json!({});
-        }
-        let map = root_obj.as_object_mut().unwrap();
-        let servers = map
-            .entry("mcpServers".to_string())
-            .or_insert_with(|| json!({}));
-        if !servers.is_object() {
-            *servers = json!({});
-        }
-        servers
-            .as_object_mut()
-            .unwrap()
-            .insert("open-latex".to_string(), entry.clone());
+        let root_obj = merge_mcp_config(root_obj, entry.clone())?;
 
         if let Some(parent) = config_path.parent() {
             fs::create_dir_all(parent)?;
@@ -101,6 +88,26 @@ pub fn install_mcp_config(project_root: &Path, target: &str) -> Result<Vec<PathB
     }
 
     Ok(written)
+}
+
+fn merge_mcp_config(mut root_obj: Value, entry: Value) -> Result<Value> {
+    if !root_obj.is_object() {
+        root_obj = json!({});
+    }
+    let map = root_obj
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("MCP config root is not a JSON object"))?;
+    let servers = map
+        .entry("mcpServers".to_string())
+        .or_insert_with(|| json!({}));
+    if !servers.is_object() {
+        *servers = json!({});
+    }
+    servers
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("mcpServers is not a JSON object"))?
+        .insert("open-latex".to_string(), entry);
+    Ok(root_obj)
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -213,11 +220,11 @@ pub fn launch_agent(agent_id: &str, project_root: &Path) -> Result<String> {
         ];
         let mut launched = false;
         for (term, args) in terminals {
-            if crate::compiler::find_binary(term).is_some() {
-                if std::process::Command::new(term).args(*args).spawn().is_ok() {
-                    launched = true;
-                    break;
-                }
+            if crate::compiler::find_binary(term).is_some()
+                && std::process::Command::new(term).args(*args).spawn().is_ok()
+            {
+                launched = true;
+                break;
             }
         }
         if !launched {
@@ -229,4 +236,52 @@ pub fn launch_agent(agent_id: &str, project_root: &Path) -> Result<String> {
     }
 
     Ok(format!("Launched {name} in {}", abs_project.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_mcp_config_preserves_existing_and_writes_open_latex() {
+        let existing = json!({
+            "theme": "dark",
+            "mcpServers": {
+                "other-server": {
+                    "command": "other",
+                    "args": ["--stdio"]
+                }
+            }
+        });
+        let entry = json!({
+            "command": "open-latex",
+            "args": ["mcp", "--project", "/tmp/proj"]
+        });
+
+        let merged = merge_mcp_config(existing, entry.clone()).expect("merge failed");
+        assert_eq!(merged["theme"], "dark");
+        assert_eq!(merged["mcpServers"]["other-server"]["command"], "other");
+        assert_eq!(merged["mcpServers"]["open-latex"], entry);
+
+        // Updating open-latex preserves other servers
+        let updated_entry = json!({
+            "command": "open-latex",
+            "args": ["mcp", "--project", "/tmp/proj2"]
+        });
+        let updated = merge_mcp_config(merged, updated_entry.clone()).expect("update failed");
+        assert_eq!(updated["mcpServers"]["other-server"]["command"], "other");
+        assert_eq!(updated["mcpServers"]["open-latex"], updated_entry);
+    }
+
+    #[test]
+    fn merge_mcp_config_recovers_from_non_object_values() {
+        let entry = json!({ "command": "open-latex", "args": ["mcp"] });
+
+        let from_array = merge_mcp_config(json!(["bad"]), entry.clone()).expect("merge array");
+        assert_eq!(from_array["mcpServers"]["open-latex"], entry);
+
+        let from_bad_servers = merge_mcp_config(json!({ "mcpServers": "bad" }), entry.clone())
+            .expect("merge bad mcpServers");
+        assert_eq!(from_bad_servers["mcpServers"]["open-latex"], entry);
+    }
 }

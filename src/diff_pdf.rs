@@ -11,7 +11,7 @@ pub struct DiffReport {
     pub reference_pdf: String,
     pub candidate_pdf: String,
     pub page: u32,
-    pub similarity: f64,      // 0.0 to 1.0 (1.0 = identical)
+    pub similarity: f64, // 0.0 to 1.0 (1.0 = identical)
     pub diff_pixel_ratio: f64,
     pub width: u32,
     pub height: u32,
@@ -113,7 +113,7 @@ fn write_bmp_24(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<()> 
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let row_stride = ((width * 3 + 3) / 4) * 4;
+    let row_stride = (width * 3).div_ceil(4) * 4;
     let img_size = row_stride * height;
     let file_size = 54 + img_size;
     let mut out = Vec::with_capacity(file_size as usize);
@@ -144,9 +144,7 @@ fn write_bmp_24(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<()> 
             out.push(rgb[i + 1]);
             out.push(rgb[i]);
         }
-        for _ in 0..pad {
-            out.push(0);
-        }
+        out.extend(std::iter::repeat_n(0u8, pad));
     }
     fs::write(path, out)?;
     Ok(())

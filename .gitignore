@@ -1,3 +1,11 @@
 /target/
+/build/
+/.open-latex/
 *.log
+*.aux
+*.synctex.gz
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
 .DS_Store

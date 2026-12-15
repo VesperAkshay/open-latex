@@ -18,8 +18,12 @@ fn main() {
             let mut res = winresource::WindowsResource::new();
             res.set_icon(ico_path.to_str().expect("Non-UTF8 OUT_DIR"));
             res.set("ProductName", "Open-LaTeX");
-            res.set("FileDescription", "Open-LaTeX — Local LaTeX Studio & Agent IDE");
-            res.compile().expect("Failed to embed Windows icon resource");
+            res.set(
+                "FileDescription",
+                "Open-LaTeX — Local LaTeX Studio & Agent IDE",
+            );
+            res.compile()
+                .expect("Failed to embed Windows icon resource");
         }
     }
 }

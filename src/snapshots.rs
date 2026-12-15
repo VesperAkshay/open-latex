@@ -313,7 +313,9 @@ fn prune_snapshots(dir: &Path, keep: usize) {
         .filter_map(|e| {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {
-                p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string())
+                p.file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_string())
             } else {
                 None
             }
@@ -355,6 +357,65 @@ mod tests {
         restore_snapshot(&dir, &snap.id).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "version 1");
         assert!(restore_snapshot(&dir, "../evil").is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn diff_snapshot_reports_added_removed_and_unchanged_lines() {
+        let dir = std::env::temp_dir().join("open-latex-unit-snap-diff");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("doc.tex");
+        fs::write(&file, "line1\nold\nline3\n").unwrap();
+
+        let snap = create_snapshot(&dir, "doc.tex", "diff-test")
+            .unwrap()
+            .expect("expected snapshot meta");
+        fs::write(&file, "line1\nnew\nline3\nextra\n").unwrap();
+
+        let diff = diff_snapshot(&dir, &snap.id).unwrap();
+        assert_eq!(diff.added, 2);
+        assert_eq!(diff.removed, 1);
+
+        let ctx: Vec<&str> = diff
+            .lines
+            .iter()
+            .filter(|l| l.kind == "ctx")
+            .map(|l| l.text.as_str())
+            .collect();
+        let dels: Vec<&str> = diff
+            .lines
+            .iter()
+            .filter(|l| l.kind == "del")
+            .map(|l| l.text.as_str())
+            .collect();
+        let adds: Vec<&str> = diff
+            .lines
+            .iter()
+            .filter(|l| l.kind == "add")
+            .map(|l| l.text.as_str())
+            .collect();
+
+        assert_eq!(ctx, vec!["line1", "line3"]);
+        assert_eq!(dels, vec!["old"]);
+        assert_eq!(adds, vec!["new", "extra"]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn diff_snapshot_errors_on_missing_or_invalid_id() {
+        let dir = std::env::temp_dir().join("open-latex-unit-snap-missing");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let missing = diff_snapshot(&dir, "does-not-exist");
+        assert!(missing.is_err());
+        assert!(missing.unwrap_err().to_string().contains("not found"));
+
+        let invalid = diff_snapshot(&dir, "../escape");
+        assert!(invalid.is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

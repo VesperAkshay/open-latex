@@ -1,7 +1,7 @@
 // Open-LaTeX Product Website — lightweight vanilla JS (zero dependencies)
 
 (function () {
-  const RELEASE_VERSION = "v0.3.1";
+  const RELEASE_VERSION = "v0.4.0";
   const RELEASE_BASE = `https://github.com/VesperAkshay/open-latex/releases/download/${RELEASE_VERSION}`;
 
   // 1. Branded Loading Screen (shows once per browser session, respects reduced motion)

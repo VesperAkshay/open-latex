@@ -1,6 +1,4 @@
-use open_latex::{
-    clone_pdf, compiler, diff_pdf, mcp, mcp_install, project, server, templates,
-};
+use open_latex::{clone_pdf, compiler, diff_pdf, mcp, mcp_install, project, server, templates};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -200,10 +198,7 @@ async fn main() -> Result<()> {
                     result.pdf_path.as_deref().unwrap_or("build/main.pdf")
                 );
             } else {
-                eprintln!(
-                    "FAILED ({}, {} ms)",
-                    result.engine, result.duration_ms
-                );
+                eprintln!("FAILED ({}, {} ms)", result.engine, result.duration_ms);
                 for d in &result.diagnostics {
                     let loc = match (&d.file, d.line) {
                         (Some(f), Some(l)) => format!("{f}:{l}: "),
@@ -297,7 +292,10 @@ async fn main() -> Result<()> {
             println!("Caching common LaTeX packages (resume, paper, math) into Tectonic cache...");
             let res = compiler::warmup_common_packages();
             if res.ok {
-                println!("Warmup complete in {} ms. Future compiles will be ~0.5s.", res.duration_ms);
+                println!(
+                    "Warmup complete in {} ms. Future compiles will be ~0.5s.",
+                    res.duration_ms
+                );
             } else {
                 eprintln!("Warmup failed ({} ms): {}", res.duration_ms, res.log_tail);
                 std::process::exit(1);
@@ -327,11 +325,17 @@ async fn main() -> Result<()> {
                 );
                 println!(
                     "  pdftoppm:  {}",
-                    report.pdftoppm_path.as_deref().unwrap_or("not found (optional, for PDF rendering)")
+                    report
+                        .pdftoppm_path
+                        .as_deref()
+                        .unwrap_or("not found (optional, for PDF rendering)")
                 );
                 println!(
                     "  pdftotext: {}",
-                    report.pdftotext_path.as_deref().unwrap_or("not found (optional, for PDF cloning)")
+                    report
+                        .pdftotext_path
+                        .as_deref()
+                        .unwrap_or("not found (optional, for PDF cloning)")
                 );
                 println!("\n{}", report.hint);
             }

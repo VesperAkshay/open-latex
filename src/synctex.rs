@@ -76,7 +76,12 @@ pub fn lookup_edit(
 }
 
 /// Core parser separated for unit testing.
-pub fn lookup_edit_from_text(text: &str, target_page: u32, x_pt: f64, y_pt: f64) -> Option<SynctexHit> {
+pub fn lookup_edit_from_text(
+    text: &str,
+    target_page: u32,
+    x_pt: f64,
+    y_pt: f64,
+) -> Option<SynctexHit> {
     let mut inputs: HashMap<u32, String> = HashMap::new();
     let mut unit: f64 = 1.0;
     let mut mag: f64 = 1000.0;
@@ -274,7 +279,8 @@ fn parse_record(rest: &str, prev_x: f64, prev_y: f64, is_leaf: bool) -> Option<S
 fn normalize_to_project_rel(raw_file: &str, project_root: &Path) -> String {
     let path = Path::new(raw_file);
     if path.is_absolute() {
-        let root_canon = fs::canonicalize(project_root).unwrap_or_else(|_| project_root.to_path_buf());
+        let root_canon =
+            fs::canonicalize(project_root).unwrap_or_else(|_| project_root.to_path_buf());
         let file_canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if let Ok(rel) = file_canon.strip_prefix(&root_canon) {
             return rel.to_string_lossy().replace('\\', "/");
@@ -328,7 +334,8 @@ Postamble:
 
     #[test]
     fn reads_gzipped_synctex_file() {
-        let dir = std::env::temp_dir().join(format!("open_latex_synctex_test_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("open_latex_synctex_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let gz_path = dir.join("main.synctex.gz");

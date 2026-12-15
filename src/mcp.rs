@@ -38,68 +38,79 @@ pub fn run_stdio_mcp(project_root: &Path, engine: &str) -> Result<()> {
             }
         };
 
-        let id = req.get("id").cloned();
-        let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
-        let params = req.get("params").cloned().unwrap_or(json!({}));
-
-        // Notifications have no id and expect no response.
-        if id.is_none() {
-            continue;
+        if let Some(response) =
+            handle_rpc_request(project_root, engine, &req, &mut last_diagnostics)
+        {
+            writeln!(out, "{response}")?;
+            out.flush()?;
         }
-        let id = id.unwrap();
-
-        let response = match method {
-            "initialize" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {
-                        "tools": {}
-                    },
-                    "serverInfo": {
-                        "name": "open-latex",
-                        "version": env!("CARGO_PKG_VERSION")
-                    }
-                }
-            }),
-            "ping" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {}
-            }),
-            "tools/list" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "tools": tool_definitions()
-                }
-            }),
-            "tools/call" => {
-                let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
-                let args = params.get("arguments").cloned().unwrap_or(json!({}));
-                let result = handle_tool_call(project_root, engine, name, &args, &mut last_diagnostics);
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": result
-                })
-            }
-            _ => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "error": {
-                    "code": -32601,
-                    "message": format!("Method not found: {method}")
-                }
-            }),
-        };
-
-        writeln!(out, "{response}")?;
-        out.flush()?;
     }
 
     Ok(())
+}
+
+fn handle_rpc_request(
+    project_root: &Path,
+    engine: &str,
+    req: &Value,
+    last_diagnostics: &mut Vec<compiler::Diagnostic>,
+) -> Option<Value> {
+    // Notifications have no id and expect no response.
+    let id = req.get("id").cloned()?;
+    let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
+    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+    let response = match method {
+        "initialize" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {
+                    "tools": {}
+                },
+                "serverInfo": {
+                    "name": "open-latex",
+                    "version": env!("CARGO_PKG_VERSION")
+                }
+            }
+        }),
+        "ping" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {}
+        }),
+        "tools/list" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "tools": tool_definitions()
+            }
+        }),
+        "tools/call" => {
+            let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let result = handle_tool_call(project_root, engine, name, &args, last_diagnostics);
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": result
+            })
+        }
+        _ => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {
+                "code": -32601,
+                "message": format!("Method not found: {method}")
+            }
+        }),
+    };
+
+    Some(response)
 }
 
 fn tool_definitions() -> Value {
@@ -268,15 +279,23 @@ fn handle_tool_call(
                 return text_err("Missing required argument: pdf_path".to_string());
             };
             match clone_pdf::import_pdf_for_handoff(project_root, Path::new(pdf_path)) {
-                Ok(manifest) => text_ok(serde_json::to_string_pretty(&manifest).unwrap_or_default()),
+                Ok(manifest) => {
+                    text_ok(serde_json::to_string_pretty(&manifest).unwrap_or_default())
+                }
                 Err(e) => text_err(e.to_string()),
             }
         }
         "read_pdf_page_image" => {
             let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
-            let source = args.get("source").and_then(|v| v.as_str()).unwrap_or("compiled");
+            let source = args
+                .get("source")
+                .and_then(|v| v.as_str())
+                .unwrap_or("compiled");
             let pdf = if source == "reference" {
-                project_root.join(".open-latex").join("import").join("reference.pdf")
+                project_root
+                    .join(".open-latex")
+                    .join("import")
+                    .join("reference.pdf")
             } else {
                 let main = project::find_main_tex(project_root);
                 project::output_pdf_path(project_root, &main)
@@ -287,9 +306,7 @@ fn handle_tool_call(
             let out_png = project_root
                 .join(".open-latex")
                 .join(format!("mcp-{source}-page-{page}.png"));
-            match compiler::render_pdf_page(&pdf, page, &out_png)
-                .and_then(|p| Ok(fs::read(p)?))
-            {
+            match compiler::render_pdf_page(&pdf, page, &out_png).and_then(|p| Ok(fs::read(p)?)) {
                 Ok(bytes) => {
                     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
                     json!({
@@ -305,10 +322,15 @@ fn handle_tool_call(
         }
         "compare_with_reference_pdf" => {
             let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
-            let ref_pdf = project_root.join(".open-latex").join("import").join("reference.pdf");
+            let ref_pdf = project_root
+                .join(".open-latex")
+                .join("import")
+                .join("reference.pdf");
             let main = project::find_main_tex(project_root);
             let cand_pdf = project::output_pdf_path(project_root, &main);
-            let diff_out = project_root.join(".open-latex").join(format!("diff-page-{page}.ppm"));
+            let diff_out = project_root
+                .join(".open-latex")
+                .join(format!("diff-page-{page}.ppm"));
             match diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, page, Some(&diff_out)) {
                 Ok(report) => text_ok(serde_json::to_string_pretty(&report).unwrap_or_default()),
                 Err(e) => text_err(e.to_string()),
@@ -328,5 +350,71 @@ fn handle_tool_call(
             }
         }
         _ => text_err(format!("Unknown tool: {name}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rpc_initialize_returns_server_info() {
+        let mut diags = Vec::new();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {}
+        });
+        let resp = handle_rpc_request(Path::new("."), "auto", &req, &mut diags)
+            .expect("expected response");
+        assert_eq!(resp["id"], 1);
+        assert_eq!(resp["result"]["serverInfo"]["name"], "open-latex");
+        assert!(resp["result"]["capabilities"]["tools"].is_object());
+    }
+
+    #[test]
+    fn rpc_tools_list_returns_tools() {
+        let mut diags = Vec::new();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": "abc",
+            "method": "tools/list"
+        });
+        let resp = handle_rpc_request(Path::new("."), "auto", &req, &mut diags)
+            .expect("expected response");
+        assert_eq!(resp["id"], "abc");
+        let tools = resp["result"]["tools"].as_array().expect("tools array");
+        assert!(!tools.is_empty());
+        assert!(tools.iter().any(|t| t["name"] == "list_files"));
+        assert!(tools.iter().any(|t| t["name"] == "compile_project"));
+    }
+
+    #[test]
+    fn rpc_unknown_method_returns_error() {
+        let mut diags = Vec::new();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 42,
+            "method": "nonexistent/method"
+        });
+        let resp = handle_rpc_request(Path::new("."), "auto", &req, &mut diags)
+            .expect("expected response");
+        assert_eq!(resp["id"], 42);
+        assert_eq!(resp["error"]["code"], -32601);
+        assert!(resp["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("nonexistent/method"));
+    }
+
+    #[test]
+    fn rpc_notification_without_id_returns_none() {
+        let mut diags = Vec::new();
+        let req = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized"
+        });
+        assert!(handle_rpc_request(Path::new("."), "auto", &req, &mut diags).is_none());
     }
 }

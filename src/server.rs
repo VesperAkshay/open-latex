@@ -15,7 +15,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex};
 
-use crate::{clone_pdf, compiler, diff_pdf, mcp_install, project, recent, snapshots, synctex, templates, terminal};
+use crate::{
+    clone_pdf, compiler, diff_pdf, mcp_install, project, recent, snapshots, synctex, templates,
+    terminal,
+};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const FONT_JAKARTA_500: &[u8] = include_bytes!("../web/fonts/plus-jakarta-500.woff2");
@@ -29,26 +32,66 @@ const VENDOR_KATEX_CSS: &[u8] = include_bytes!("../web/vendor/katex/katex.min.cs
 
 fn katex_font_bytes(name: &str) -> Option<&'static [u8]> {
     match name {
-        "KaTeX_AMS-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_AMS-Regular.woff2")),
-        "KaTeX_Caligraphic-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2")),
-        "KaTeX_Caligraphic-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2")),
-        "KaTeX_Fraktur-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2")),
-        "KaTeX_Fraktur-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2")),
-        "KaTeX_Main-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-Bold.woff2")),
-        "KaTeX_Main-BoldItalic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2")),
-        "KaTeX_Main-Italic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-Italic.woff2")),
-        "KaTeX_Main-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Main-Regular.woff2")),
-        "KaTeX_Math-BoldItalic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2")),
-        "KaTeX_Math-Italic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Math-Italic.woff2")),
-        "KaTeX_SansSerif-Bold.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2")),
-        "KaTeX_SansSerif-Italic.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2")),
-        "KaTeX_SansSerif-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2")),
-        "KaTeX_Script-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Script-Regular.woff2")),
-        "KaTeX_Size1-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size1-Regular.woff2")),
-        "KaTeX_Size2-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size2-Regular.woff2")),
-        "KaTeX_Size3-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size3-Regular.woff2")),
-        "KaTeX_Size4-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Size4-Regular.woff2")),
-        "KaTeX_Typewriter-Regular.woff2" => Some(include_bytes!("../web/vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2")),
+        "KaTeX_AMS-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_AMS-Regular.woff2"
+        )),
+        "KaTeX_Caligraphic-Bold.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2"
+        )),
+        "KaTeX_Caligraphic-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2"
+        )),
+        "KaTeX_Fraktur-Bold.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2"
+        )),
+        "KaTeX_Fraktur-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2"
+        )),
+        "KaTeX_Main-Bold.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Main-Bold.woff2"
+        )),
+        "KaTeX_Main-BoldItalic.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2"
+        )),
+        "KaTeX_Main-Italic.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Main-Italic.woff2"
+        )),
+        "KaTeX_Main-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Main-Regular.woff2"
+        )),
+        "KaTeX_Math-BoldItalic.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2"
+        )),
+        "KaTeX_Math-Italic.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Math-Italic.woff2"
+        )),
+        "KaTeX_SansSerif-Bold.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2"
+        )),
+        "KaTeX_SansSerif-Italic.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2"
+        )),
+        "KaTeX_SansSerif-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2"
+        )),
+        "KaTeX_Script-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Script-Regular.woff2"
+        )),
+        "KaTeX_Size1-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Size1-Regular.woff2"
+        )),
+        "KaTeX_Size2-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Size2-Regular.woff2"
+        )),
+        "KaTeX_Size3-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Size3-Regular.woff2"
+        )),
+        "KaTeX_Size4-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Size4-Regular.woff2"
+        )),
+        "KaTeX_Typewriter-Regular.woff2" => Some(include_bytes!(
+            "../web/vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2"
+        )),
         _ => None,
     }
 }
@@ -80,10 +123,18 @@ struct AppState {
 
 impl AppState {
     fn root(&self) -> PathBuf {
-        self.active.read().unwrap().root.clone()
+        self.active
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .root
+            .clone()
     }
     fn main_tex(&self) -> String {
-        self.active.read().unwrap().main_tex.clone()
+        self.active
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .main_tex
+            .clone()
     }
 }
 
@@ -188,7 +239,11 @@ pub async fn run_server(
     // Start filesystem watcher so edits by local coding agents hot-reload immediately
     let rt_handle = tokio::runtime::Handle::current();
     let watcher = spawn_project_watcher(state.clone(), root.clone(), rt_handle)?;
-    state.active.write().unwrap()._watcher = Some(watcher);
+    state
+        .active
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        ._watcher = Some(watcher);
 
     // Perform an initial background compile if a LaTeX engine is ready
     if compiler::doctor().ready {
@@ -200,21 +255,59 @@ pub async fn run_server(
 
     let app = Router::new()
         .route("/", get(serve_index))
-        .route("/fonts/plus-jakarta-500.woff2", get(|| serve_font(FONT_JAKARTA_500)))
-        .route("/fonts/plus-jakarta-700.woff2", get(|| serve_font(FONT_JAKARTA_700)))
-        .route("/fonts/jetbrains-mono-400.woff2", get(|| serve_font(FONT_JB_MONO_400)))
-        .route("/fonts/jetbrains-mono-600.woff2", get(|| serve_font(FONT_JB_MONO_600)))
-        .route("/vendor/pdfjs/pdf.min.mjs", get(|| serve_static(VENDOR_PDFJS_MAIN, "text/javascript; charset=utf-8")))
-        .route("/vendor/pdfjs/pdf.worker.min.mjs", get(|| serve_static(VENDOR_PDFJS_WORKER, "text/javascript; charset=utf-8")))
-        .route("/vendor/katex/katex.min.js", get(|| serve_static(VENDOR_KATEX_JS, "text/javascript; charset=utf-8")))
-        .route("/vendor/katex/katex.min.css", get(|| serve_static(VENDOR_KATEX_CSS, "text/css; charset=utf-8")))
+        .route(
+            "/fonts/plus-jakarta-500.woff2",
+            get(|| serve_font(FONT_JAKARTA_500)),
+        )
+        .route(
+            "/fonts/plus-jakarta-700.woff2",
+            get(|| serve_font(FONT_JAKARTA_700)),
+        )
+        .route(
+            "/fonts/jetbrains-mono-400.woff2",
+            get(|| serve_font(FONT_JB_MONO_400)),
+        )
+        .route(
+            "/fonts/jetbrains-mono-600.woff2",
+            get(|| serve_font(FONT_JB_MONO_600)),
+        )
+        .route(
+            "/vendor/pdfjs/pdf.min.mjs",
+            get(|| serve_static(VENDOR_PDFJS_MAIN, "text/javascript; charset=utf-8")),
+        )
+        .route(
+            "/vendor/pdfjs/pdf.worker.min.mjs",
+            get(|| serve_static(VENDOR_PDFJS_WORKER, "text/javascript; charset=utf-8")),
+        )
+        .route(
+            "/vendor/katex/katex.min.js",
+            get(|| serve_static(VENDOR_KATEX_JS, "text/javascript; charset=utf-8")),
+        )
+        .route(
+            "/vendor/katex/katex.min.css",
+            get(|| serve_static(VENDOR_KATEX_CSS, "text/css; charset=utf-8")),
+        )
         .route("/vendor/katex/fonts/{name}", get(serve_katex_font))
-        .route("/vendor/xterm/xterm.js", get(|| serve_static(VENDOR_XTERM_JS, "text/javascript; charset=utf-8")))
-        .route("/vendor/xterm/xterm.css", get(|| serve_static(VENDOR_XTERM_CSS, "text/css; charset=utf-8")))
-        .route("/vendor/xterm/addon-fit.js", get(|| serve_static(VENDOR_XTERM_FIT_JS, "text/javascript; charset=utf-8")))
+        .route(
+            "/vendor/xterm/xterm.js",
+            get(|| serve_static(VENDOR_XTERM_JS, "text/javascript; charset=utf-8")),
+        )
+        .route(
+            "/vendor/xterm/xterm.css",
+            get(|| serve_static(VENDOR_XTERM_CSS, "text/css; charset=utf-8")),
+        )
+        .route(
+            "/vendor/xterm/addon-fit.js",
+            get(|| serve_static(VENDOR_XTERM_FIT_JS, "text/javascript; charset=utf-8")),
+        )
         .route("/api/info", get(api_info))
         .route("/api/files", get(api_files))
-        .route("/api/file", get(api_read_file).put(api_save_file).delete(api_delete_file))
+        .route(
+            "/api/file",
+            get(api_read_file)
+                .put(api_save_file)
+                .delete(api_delete_file),
+        )
         .route("/api/file/new", post(api_new_file))
         .route("/api/file/rename", post(api_rename_file))
         .route("/api/upload-asset", post(api_upload_asset))
@@ -226,7 +319,10 @@ pub async fn run_server(
         .route("/api/status", get(api_status))
         .route("/api/pdf", get(api_pdf))
         .route("/api/reference-pdf", get(api_reference_pdf))
-        .route("/api/import-pdf", post(api_import_pdf).delete(api_remove_import_pdf))
+        .route(
+            "/api/import-pdf",
+            post(api_import_pdf).delete(api_remove_import_pdf),
+        )
         .route("/api/import-manifest", get(api_import_manifest))
         .route("/api/diff", get(api_diff))
         .route("/api/diff-image", get(api_diff_image))
@@ -237,7 +333,10 @@ pub async fn run_server(
         .route("/api/git/history", get(api_git_history))
         .route("/api/projects", get(api_projects))
         .route("/api/projects/open", post(api_open_project))
-        .route("/api/projects/recent", axum::routing::delete(api_remove_recent_project))
+        .route(
+            "/api/projects/recent",
+            axum::routing::delete(api_remove_recent_project),
+        )
         .route("/api/agents", get(api_agents))
         .route("/api/mcp-install", post(api_mcp_install))
         .route("/api/agents/launch", post(api_agents_launch))
@@ -262,7 +361,9 @@ pub async fn run_server(
 
 async fn trigger_compile(state: AppState) -> compiler::CompileResult {
     let _guard = state.compile_lock.lock().await;
-    let _ = state.tx.send(json!({ "type": "compile_started" }).to_string());
+    let _ = state
+        .tx
+        .send(json!({ "type": "compile_started" }).to_string());
 
     let root = state.root().clone();
     let main_tex = state.main_tex().clone();
@@ -400,16 +501,17 @@ struct SynctexQuery {
     y: f64,
 }
 
-async fn api_new_file(
-    State(state): State<AppState>,
-    Json(req): Json<NewFileRequest>,
-) -> Response {
+async fn api_new_file(State(state): State<AppState>, Json(req): Json<NewFileRequest>) -> Response {
     let full = match project::resolve_safe_path(&state.root(), &req.path) {
         Ok(p) => p,
         Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     };
     if full.exists() {
-        return (StatusCode::CONFLICT, format!("File already exists: {}", req.path)).into_response();
+        return (
+            StatusCode::CONFLICT,
+            format!("File already exists: {}", req.path),
+        )
+            .into_response();
     }
     let starter = if req.content.is_empty() && req.path.ends_with(".tex") {
         "% New section\n\\section{Untitled Section}\n\n".to_string()
@@ -491,7 +593,11 @@ async fn api_upload_asset(State(state): State<AppState>, mut multipart: Multipar
             .into_response();
         }
     }
-    (StatusCode::BAD_REQUEST, "No multipart field named 'file' found.").into_response()
+    (
+        StatusCode::BAD_REQUEST,
+        "No multipart field named 'file' found.",
+    )
+        .into_response()
 }
 
 async fn api_templates() -> Response {
@@ -530,14 +636,21 @@ async fn api_synctex_edit(
     // 1. Prefer built-in pure-Rust `.synctex.gz` parser (zero external dependencies)
     if let Some(stx_path) = synctex::find_synctex_file(&pdf) {
         if let Some(hit) = synctex::lookup_edit(&stx_path, &state.root(), q.page, q.x, q.y) {
-            return Json(json!({ "mode": "synctex", "file": hit.file, "line": hit.line })).into_response();
+            return Json(json!({ "mode": "synctex", "file": hit.file, "line": hit.line }))
+                .into_response();
         }
     }
 
     // 2. Fallback to external `synctex edit` CLI if installed on the system
     if let Some(synctex_bin) = compiler::find_binary("synctex") {
         if pdf.exists() {
-            let input_spec = format!("{}:{}:{}:{}", q.page, q.x.round() as i64, q.y.round() as i64, pdf.display());
+            let input_spec = format!(
+                "{}:{}:{}:{}",
+                q.page,
+                q.x.round() as i64,
+                q.y.round() as i64,
+                pdf.display()
+            );
             if let Ok(out) = std::process::Command::new(synctex_bin)
                 .args(["edit", "-o", &input_spec])
                 .output()
@@ -553,7 +666,8 @@ async fn api_synctex_edit(
                     }
                 }
                 if let Some(ln) = line {
-                    return Json(json!({ "mode": "synctex", "file": file, "line": ln })).into_response();
+                    return Json(json!({ "mode": "synctex", "file": file, "line": ln }))
+                        .into_response();
                 }
             }
         }
@@ -577,7 +691,9 @@ async fn api_compile(State(state): State<AppState>) -> Json<compiler::CompileRes
 
 async fn api_warmup(State(state): State<AppState>) -> Json<compiler::CompileResult> {
     let _guard = state.compile_lock.lock().await;
-    let _ = state.tx.send(json!({ "type": "compile_started", "warmup": true }).to_string());
+    let _ = state
+        .tx
+        .send(json!({ "type": "compile_started", "warmup": true }).to_string());
     let result = tokio::task::spawn_blocking(compiler::warmup_common_packages)
         .await
         .unwrap_or_else(|e| compiler::CompileResult {
@@ -626,7 +742,11 @@ async fn api_pdf(State(state): State<AppState>) -> Response {
 }
 
 async fn api_reference_pdf(State(state): State<AppState>) -> Response {
-    let ref_pdf = state.root().join(".open-latex").join("import").join("reference.pdf");
+    let ref_pdf = state
+        .root()
+        .join(".open-latex")
+        .join("import")
+        .join("reference.pdf");
     match fs::read(&ref_pdf) {
         Ok(bytes) => (
             StatusCode::OK,
@@ -665,9 +785,9 @@ async fn api_import_pdf(State(state): State<AppState>, mut multipart: Multipart)
 
             return match res {
                 Ok(manifest) => {
-                    let _ = state.tx.send(
-                        json!({ "type": "pdf_imported", "manifest": manifest }).to_string(),
-                    );
+                    let _ = state
+                        .tx
+                        .send(json!({ "type": "pdf_imported", "manifest": manifest }).to_string());
                     Json(manifest).into_response()
                 }
                 Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
@@ -675,7 +795,11 @@ async fn api_import_pdf(State(state): State<AppState>, mut multipart: Multipart)
         }
     }
 
-    (StatusCode::BAD_REQUEST, "No multipart field named 'file' found.").into_response()
+    (
+        StatusCode::BAD_REQUEST,
+        "No multipart field named 'file' found.",
+    )
+        .into_response()
 }
 
 async fn api_remove_import_pdf(State(state): State<AppState>) -> Response {
@@ -690,7 +814,11 @@ async fn api_remove_import_pdf(State(state): State<AppState>) -> Response {
 }
 
 async fn api_import_manifest(State(state): State<AppState>) -> Response {
-    let manifest_path = state.root().join(".open-latex").join("import").join("manifest.json");
+    let manifest_path = state
+        .root()
+        .join(".open-latex")
+        .join("import")
+        .join("manifest.json");
     match fs::read_to_string(&manifest_path) {
         Ok(content) => (
             StatusCode::OK,
@@ -725,9 +853,16 @@ struct CloneAiRequest {
 }
 
 async fn api_diff(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
-    let ref_pdf = state.root().join(".open-latex").join("import").join("reference.pdf");
+    let ref_pdf = state
+        .root()
+        .join(".open-latex")
+        .join("import")
+        .join("reference.pdf");
     let cand_pdf = project::output_pdf_path(&state.root(), &state.main_tex());
-    let out_bmp = state.root().join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
+    let out_bmp = state
+        .root()
+        .join(".open-latex")
+        .join(format!("diff-page-{}.bmp", q.page));
     let res = tokio::task::spawn_blocking(move || {
         diff_pdf::diff_pdfs(&ref_pdf, &cand_pdf, q.page, Some(&out_bmp))
     })
@@ -740,7 +875,10 @@ async fn api_diff(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> 
 }
 
 async fn api_diff_image(State(state): State<AppState>, Query(q): Query<DiffQuery>) -> Response {
-    let bmp_path = state.root().join(".open-latex").join(format!("diff-page-{}.bmp", q.page));
+    let bmp_path = state
+        .root()
+        .join(".open-latex")
+        .join(format!("diff-page-{}.bmp", q.page));
     match fs::read(&bmp_path) {
         Ok(bytes) => (
             StatusCode::OK,
@@ -755,10 +893,7 @@ async fn api_diff_image(State(state): State<AppState>, Query(q): Query<DiffQuery
     }
 }
 
-async fn api_clone_ai(
-    State(state): State<AppState>,
-    Json(req): Json<CloneAiRequest>,
-) -> Response {
+async fn api_clone_ai(State(state): State<AppState>, Json(req): Json<CloneAiRequest>) -> Response {
     let root = state.root().clone();
     let provider = req.provider.clone();
     let key = req.api_key.clone();
@@ -852,16 +987,16 @@ async fn api_open_project(
     let rt_handle = tokio::runtime::Handle::current();
     let watcher = spawn_project_watcher(state.clone(), new_root.clone(), rt_handle).ok();
     {
-        let mut guard = state.active.write().unwrap();
+        let mut guard = state.active.write().unwrap_or_else(|e| e.into_inner());
         guard.root = new_root.clone();
         guard.main_tex = new_main.clone();
         guard._watcher = watcher;
     }
     *state.last_compile.lock().await = None;
 
-    let _ = state
-        .tx
-        .send(json!({ "type": "project_switched", "root": new_root.display().to_string() }).to_string());
+    let _ = state.tx.send(
+        json!({ "type": "project_switched", "root": new_root.display().to_string() }).to_string(),
+    );
 
     if compiler::doctor().ready {
         let st = state.clone();
@@ -1018,5 +1153,7 @@ fn open_in_browser(url: &str) {
     #[cfg(target_os = "linux")]
     let _ = std::process::Command::new("xdg-open").arg(url).spawn();
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("cmd").args(["/C", "start", url]).spawn();
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", url])
+        .spawn();
 }

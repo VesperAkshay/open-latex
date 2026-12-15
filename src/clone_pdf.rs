@@ -293,11 +293,19 @@ fn curl_json_post(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<V
     fs::write(&tmp_body, serde_json::to_string(body)?)?;
 
     let mut cmd = Command::new("curl");
-    cmd.args(["-fsSL", "-X", "POST", url, "-H", "Content-Type: application/json"]);
+    cmd.args([
+        "-fsSL",
+        "-X",
+        "POST",
+        url,
+        "-H",
+        "Content-Type: application/json",
+    ]);
     for (k, v) in headers {
         cmd.arg("-H").arg(format!("{k}: {v}"));
     }
-    cmd.arg("--data-binary").arg(format!("@{}", tmp_body.display()));
+    cmd.arg("--data-binary")
+        .arg(format!("@{}", tmp_body.display()));
 
     let out = cmd.output().context("Failed to execute curl")?;
     let _ = fs::remove_file(&tmp_body);
@@ -314,13 +322,28 @@ fn curl_json_post(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<V
 fn strip_markdown_fences(s: &str) -> String {
     let trimmed = s.trim();
     if let Some(rest) = trimmed.strip_prefix("```latex") {
-        return rest.trim().strip_suffix("```").unwrap_or(rest).trim().to_string();
+        return rest
+            .trim()
+            .strip_suffix("```")
+            .unwrap_or(rest)
+            .trim()
+            .to_string();
     }
     if let Some(rest) = trimmed.strip_prefix("```tex") {
-        return rest.trim().strip_suffix("```").unwrap_or(rest).trim().to_string();
+        return rest
+            .trim()
+            .strip_suffix("```")
+            .unwrap_or(rest)
+            .trim()
+            .to_string();
     }
     if let Some(rest) = trimmed.strip_prefix("```") {
-        return rest.trim().strip_suffix("```").unwrap_or(rest).trim().to_string();
+        return rest
+            .trim()
+            .strip_suffix("```")
+            .unwrap_or(rest)
+            .trim()
+            .to_string();
     }
     trimmed.to_string()
 }

@@ -88,7 +88,10 @@ pub fn doctor() -> DoctorReport {
     let ready = tectonic.is_some() || pdflatex.is_some() || xelatex.is_some() || lualatex.is_some();
     let mut hints: Vec<String> = Vec::new();
     if !ready {
-        hints.push("No LaTeX engine found. Run `open-latex setup` to auto-install Tectonic (~20 MB).".to_string());
+        hints.push(
+            "No LaTeX engine found. Run `open-latex setup` to auto-install Tectonic (~20 MB)."
+                .to_string(),
+        );
     } else {
         hints.push("Ready to compile LaTeX documents.".to_string());
     }
@@ -100,7 +103,9 @@ pub fn doctor() -> DoctorReport {
         } else {
             "sudo apt install poppler-utils"
         };
-        hints.push(format!("Optional for PDF visual diff & page PNG rendering: `{poppler_cmd}`"));
+        hints.push(format!(
+            "Optional for PDF visual diff & page PNG rendering: `{poppler_cmd}`"
+        ));
     }
     let hint = hints.join(" ");
 
@@ -226,7 +231,11 @@ pub fn setup_tectonic() -> Result<PathBuf> {
     Ok(bin_path)
 }
 
-pub fn compile_project(root: &Path, main_tex: Option<&str>, preferred_engine: &str) -> CompileResult {
+pub fn compile_project(
+    root: &Path,
+    main_tex: Option<&str>,
+    preferred_engine: &str,
+) -> CompileResult {
     let start = Instant::now();
     let main = main_tex
         .map(|s| s.to_string())
@@ -348,7 +357,16 @@ pub fn render_pdf_page(pdf: &Path, page: u32, out_png: &Path) -> Result<PathBuf>
     let prefix = out_png.with_extension("");
     let page_str = page.to_string();
     let status = Command::new(pdftoppm)
-        .args(["-png", "-r", "180", "-singlefile", "-f", &page_str, "-l", &page_str])
+        .args([
+            "-png",
+            "-r",
+            "180",
+            "-singlefile",
+            "-f",
+            &page_str,
+            "-l",
+            &page_str,
+        ])
         .arg(pdf)
         .arg(&prefix)
         .status()

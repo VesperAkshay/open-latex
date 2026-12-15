@@ -8,18 +8,45 @@ $InstallDir = Join-Path $env:USERPROFILE ".open-latex\bin"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
 $ZipUrl = "https://github.com/$Repo/releases/latest/download/open-latex-x86_64-pc-windows-msvc.zip"
+$ShaUrl = "$ZipUrl.sha256"
 $TmpZip = Join-Path $env:TEMP "open-latex-windows.zip"
+$TmpSha = "$TmpZip.sha256"
 
 Write-Host "==> Installing open-latex into $InstallDir..." -ForegroundColor Cyan
 
 $Downloaded = $false
+$ArchiveFetched = $false
 try {
     Invoke-WebRequest -Uri $ZipUrl -OutFile $TmpZip -UseBasicParsing
+    $ArchiveFetched = $true
+} catch {
+    Write-Host "No prebuilt release found yet; falling back to cargo install..." -ForegroundColor Yellow
+}
+
+if ($ArchiveFetched) {
+    $ShaFetched = $false
+    try {
+        Invoke-WebRequest -Uri $ShaUrl -OutFile $TmpSha -UseBasicParsing
+        $ShaFetched = $true
+    } catch {
+        Write-Warning "Checksum file ($ShaUrl) not available; continuing without verification."
+    }
+
+    if ($ShaFetched) {
+        $ExpectedHash = ((Get-Content -Path $TmpSha -Raw).Trim() -split '\s+')[0].ToLower()
+        $ActualHash = (Get-FileHash -Path $TmpZip -Algorithm SHA256).Hash.ToLower()
+        Remove-Item $TmpSha -Force -ErrorAction SilentlyContinue
+        if ($ActualHash -ne $ExpectedHash) {
+            Remove-Item $TmpZip -Force -ErrorAction SilentlyContinue
+            throw "SHA-256 checksum mismatch for open-latex-x86_64-pc-windows-msvc.zip (expected $ExpectedHash, got $ActualHash)"
+        }
+    } else {
+        Remove-Item $TmpSha -Force -ErrorAction SilentlyContinue
+    }
+
     Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
     Remove-Item $TmpZip -Force -ErrorAction SilentlyContinue
     $Downloaded = $true
-} catch {
-    Write-Host "No prebuilt release found yet; falling back to cargo install..." -ForegroundColor Yellow
 }
 
 if (-not $Downloaded) {

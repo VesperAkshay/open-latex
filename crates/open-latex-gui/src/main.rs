@@ -2,25 +2,25 @@ mod terminal_view;
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::TaskExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
+use gpui_kit::TaskExt as _;
 use gpui_kit::{
-    AppContext as _, Context, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, ScrollDelta, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowOptions, div, img,
-    px, rgb, size,
+    div, img, px, rgb, size, AppContext as _, Context, FocusHandle, FontWeight,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, ScrollDelta,
+    ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Window, WindowBounds,
+    WindowOptions,
 };
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
-use hayro::{PixmapSettings, RenderCache, RenderSettings, render as hayro_render};
+use hayro::{render as hayro_render, PixmapSettings, RenderCache, RenderSettings};
 
 use open_latex::compiler::{self, CompileResult};
 use open_latex::mcp_install::{self, AgentInfo};
@@ -32,19 +32,19 @@ use terminal_view::AlacrittySession;
 const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app-icon.jpg");
 
 // Tiered dark elevation hierarchy (Antigravity-inspired, 4pt/8pt IDE grid)
-const BG_CANVAS: u32 = 0x111319;   // Level 0: deepest editor canvas
-const BG_SURFACE: u32 = 0x161922;  // Level 1: Explorer & Preview panels
-const BG_CHROME: u32 = 0x1B1F2B;   // Level 2: TitleBar, toolbar, bottom panel
-const BG_ACTIVE: u32 = 0x242A3A;   // Elevated pills & hover/active chips
-const BORDER: u32 = 0x272C3A;      // Subtle 1px hairline border
-const ACCENT: u32 = 0x6C8CFF;      // Calm blue-indigo accent
+const BG_CANVAS: u32 = 0x111319; // Level 0: deepest editor canvas
+const BG_SURFACE: u32 = 0x161922; // Level 1: Explorer & Preview panels
+const BG_CHROME: u32 = 0x1B1F2B; // Level 2: TitleBar, toolbar, bottom panel
+const BG_ACTIVE: u32 = 0x242A3A; // Elevated pills & hover/active chips
+const BORDER: u32 = 0x272C3A; // Subtle 1px hairline border
+const ACCENT: u32 = 0x6C8CFF; // Calm blue-indigo accent
 const ACCENT_SOFT: u32 = 0x1F2842; // Soft active selection fill
-const TEXT_PRIMARY: u32 = 0xE1E4EC;// High-emphasis text (no harsh #FFFFFF)
-const TEXT_MUTED: u32 = 0x9099AD;  // Secondary UI labels
-const TEXT_DIM: u32 = 0x5E6679;    // Line numbers & subtle metadata
+const TEXT_PRIMARY: u32 = 0xE1E4EC; // High-emphasis text (no harsh #FFFFFF)
+const TEXT_MUTED: u32 = 0x9099AD; // Secondary UI labels
+const TEXT_DIM: u32 = 0x5E6679; // Line numbers & subtle metadata
 const OK_GREEN: u32 = 0x34D399;
 const ERR_RED: u32 = 0xF87171;
-const PAPER: u32 = 0xFFFFFF;       // PDF page sheet only
+const PAPER: u32 = 0xFFFFFF; // PDF page sheet only
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BottomTab {
@@ -62,6 +62,13 @@ struct OpenLatexDesktop {
     files: Vec<FileEntry>,
     active_file: Option<String>,
     source_text: String,
+    dirty: bool,
+    cursor_pos: usize,
+    editor_scroll_line: usize,
+    editor_focus: FocusHandle,
+    editor_focused: bool,
+    viewport_w: f32,
+    viewport_h: f32,
     status_text: String,
     compiling: bool,
     last_compile: Option<CompileResult>,
@@ -128,27 +135,26 @@ impl OpenLatexDesktop {
             .map(|a| a.id.clone())
             .unwrap_or_else(|| "shell".to_string());
 
+        let editor_focus = cx.focus_handle();
         let terminal_focus = cx.focus_handle();
 
         // Live repaint loop: whenever the PTY reader or compiler produces output, refresh UI immediately
         let dirty_flag = Arc::new(AtomicBool::new(false));
         let poll_dirty = dirty_flag.clone();
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(50))
-                    .await;
-                let has_pty = poll_dirty.swap(false, Ordering::SeqCst);
-                let ok = this.update(cx, |app, cx| {
-                    let was_compiling = app.compiling;
-                    app.poll_compile();
-                    if has_pty || (was_compiling && !app.compiling) {
-                        cx.notify();
-                    }
-                });
-                if ok.is_err() {
-                    break;
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(50))
+                .await;
+            let has_pty = poll_dirty.swap(false, Ordering::SeqCst);
+            let ok = this.update(cx, |app, cx| {
+                let was_compiling = app.compiling;
+                app.poll_compile();
+                if has_pty || (was_compiling && !app.compiling) {
+                    cx.notify();
                 }
+            });
+            if ok.is_err() {
+                break;
             }
         })
         .detach();
@@ -161,6 +167,13 @@ impl OpenLatexDesktop {
             files,
             active_file,
             source_text,
+            dirty: false,
+            cursor_pos: 0,
+            editor_scroll_line: 0,
+            editor_focus,
+            editor_focused: false,
+            viewport_w: 1360.0,
+            viewport_h: 860.0,
             status_text: format!("Ready ({engine_label})"),
             compiling: false,
             last_compile: None,
@@ -206,13 +219,26 @@ impl OpenLatexDesktop {
                     abs.display().to_string().replace('\'', "''")
                 );
                 let _ = std::process::Command::new("cmd")
-                    .args(["/C", "start", "Open-LaTeX Shell", "powershell", "-NoExit", "-Command", &script])
+                    .args([
+                        "/C",
+                        "start",
+                        "Open-LaTeX Shell",
+                        "powershell",
+                        "-NoExit",
+                        "-Command",
+                        &script,
+                    ])
                     .spawn();
             }
             #[cfg(target_os = "macos")]
             {
-                let script = format!("tell application \"Terminal\" to do script \"cd '{}'\"", abs.display());
-                let _ = std::process::Command::new("osascript").args(["-e", &script]).spawn();
+                let script = format!(
+                    "tell application \"Terminal\" to do script \"cd '{}'\"",
+                    abs.display()
+                );
+                let _ = std::process::Command::new("osascript")
+                    .args(["-e", &script])
+                    .spawn();
             }
             #[cfg(target_os = "linux")]
             {
@@ -229,6 +255,31 @@ impl OpenLatexDesktop {
         }
     }
 
+    fn estimate_terminal_dims(&self) -> (u16, u16) {
+        let est_bottom_h = (self.viewport_h * 0.35).clamp(96.0, 680.0);
+        let term_w = (self.viewport_w - 56.0).max(0.0);
+        let term_h = (est_bottom_h - 92.0).max(0.0);
+        let cols = (term_w / 8.0).floor().max(40.0) as u16;
+        let rows = (term_h / 16.0).floor().max(6.0) as u16;
+        (cols, rows)
+    }
+
+    fn editor_visible_lines(&self) -> usize {
+        let est_bottom_h = (self.viewport_h * 0.35).clamp(96.0, 680.0);
+        let main_h = (self.viewport_h - 74.0 - est_bottom_h).max(160.0);
+        ((main_h - 56.0) / 18.0).floor().max(6.0) as usize
+    }
+
+    fn sync_terminal_size(&mut self, window: &Window) {
+        let vp = window.viewport_size();
+        self.viewport_w = (vp.width / px(1.0)).max(0.0);
+        self.viewport_h = (vp.height / px(1.0)).max(0.0);
+        let (cols, rows) = self.estimate_terminal_dims();
+        if let Some(term) = &mut self.terminal {
+            term.resize(cols, rows);
+        }
+    }
+
     fn start_agent(&mut self) {
         self.stop_agent();
         let program = if self.selected_agent == "shell" {
@@ -242,7 +293,8 @@ impl OpenLatexDesktop {
                     .unwrap_or_else(|| self.selected_agent.clone()),
             )
         };
-        match AlacrittySession::spawn(program, &self.root, 120, 20, self.agent_dirty.clone()) {
+        let (cols, rows) = self.estimate_terminal_dims();
+        match AlacrittySession::spawn(program, &self.root, cols, rows, self.agent_dirty.clone()) {
             Ok(session) => {
                 self.terminal = Some(session);
                 self.agent_status = format!(
@@ -367,7 +419,11 @@ impl OpenLatexDesktop {
             let _ = fs::remove_file(old);
         }
         self.pdf_render_gen += 1;
-        let out_png = preview_dir.join(format!("page-{}-{}.png", self.pdf_page + 1, self.pdf_render_gen));
+        let out_png = preview_dir.join(format!(
+            "page-{}-{}.png",
+            self.pdf_page + 1,
+            self.pdf_render_gen
+        ));
         match fs::write(&out_png, png) {
             Ok(()) => {
                 self.pdf_preview_png = Some(out_png);
@@ -383,7 +439,209 @@ impl OpenLatexDesktop {
         if let Ok(content) = project::read_text_file(&self.root, &rel_path) {
             self.active_file = Some(rel_path.clone());
             self.source_text = content;
+            self.dirty = false;
+            self.cursor_pos = 0;
+            self.editor_scroll_line = 0;
             self.status_text = format!("Opened {rel_path}");
+        }
+    }
+
+    fn save_active_file(&mut self) {
+        let Some(rel) = self.active_file.clone() else {
+            self.status_text = "No active file to save".to_string();
+            return;
+        };
+        match project::write_text_file(&self.root, &rel, &self.source_text) {
+            Ok(()) => {
+                self.dirty = false;
+                self.status_text = format!("Saved {rel}");
+            }
+            Err(e) => {
+                self.status_text = format!("Save failed ({rel}): {e}");
+            }
+        }
+    }
+
+    fn clamp_cursor(&mut self) {
+        let len = self.source_text.len();
+        if self.cursor_pos > len {
+            self.cursor_pos = len;
+        }
+        while self.cursor_pos > 0 && !self.source_text.is_char_boundary(self.cursor_pos) {
+            self.cursor_pos -= 1;
+        }
+    }
+
+    fn prev_char_boundary(text: &str, pos: usize) -> usize {
+        let mut p = pos.min(text.len());
+        if p == 0 {
+            return 0;
+        }
+        p -= 1;
+        while p > 0 && !text.is_char_boundary(p) {
+            p -= 1;
+        }
+        p
+    }
+
+    fn next_char_boundary(text: &str, pos: usize) -> usize {
+        let p = pos.min(text.len());
+        if p >= text.len() {
+            return text.len();
+        }
+        p + text[p..].chars().next().map(|c| c.len_utf8()).unwrap_or(0)
+    }
+
+    fn cursor_line_col(text: &str, pos: usize) -> (usize, usize, usize, usize) {
+        let p = pos.min(text.len());
+        let p = if text.is_char_boundary(p) {
+            p
+        } else {
+            Self::prev_char_boundary(text, p)
+        };
+        let before = &text[..p];
+        let line_start = before.rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let line_end = text[line_start..]
+            .find('\n')
+            .map(|rel| line_start + rel)
+            .unwrap_or(text.len());
+        let line_idx = before.bytes().filter(|&b| b == b'\n').count();
+        let col_chars = text[line_start..p].chars().count();
+        (line_idx, col_chars, line_start, line_end)
+    }
+
+    fn byte_offset_for_char_col(line: &str, col: usize) -> usize {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        line.char_indices()
+            .nth(col)
+            .map(|(idx, _)| idx)
+            .unwrap_or(line.len())
+    }
+
+    fn ensure_cursor_visible(&mut self) {
+        let (line_idx, _, _, _) = Self::cursor_line_col(&self.source_text, self.cursor_pos);
+        let visible_lines = self.editor_visible_lines().max(1);
+        if line_idx < self.editor_scroll_line {
+            self.editor_scroll_line = line_idx;
+        } else if line_idx >= self.editor_scroll_line + visible_lines {
+            self.editor_scroll_line = line_idx + 1 - visible_lines;
+        }
+    }
+
+    fn insert_text(&mut self, text: &str) {
+        self.clamp_cursor();
+        self.source_text.insert_str(self.cursor_pos, text);
+        self.cursor_pos += text.len();
+        self.dirty = true;
+        self.ensure_cursor_visible();
+    }
+
+    fn handle_editor_key(&mut self, event: &KeyDownEvent) {
+        self.clamp_cursor();
+        let keystroke = &event.keystroke;
+        let key = keystroke.key.as_str();
+
+        if (keystroke.modifiers.control || keystroke.modifiers.platform)
+            && key.eq_ignore_ascii_case("s")
+        {
+            self.save_active_file();
+            return;
+        }
+
+        if keystroke.modifiers.control || keystroke.modifiers.platform || keystroke.modifiers.alt {
+            return;
+        }
+
+        let (line_idx, col_chars, line_start, line_end) =
+            Self::cursor_line_col(&self.source_text, self.cursor_pos);
+
+        match key {
+            "enter" => self.insert_text("\n"),
+            "space" => self.insert_text(" "),
+            "tab" => self.insert_text("  "),
+            "backspace" => {
+                if self.cursor_pos > 0 {
+                    let prev = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
+                    self.source_text.drain(prev..self.cursor_pos);
+                    self.cursor_pos = prev;
+                    self.dirty = true;
+                    self.ensure_cursor_visible();
+                }
+            }
+            "delete" => {
+                if self.cursor_pos < self.source_text.len() {
+                    let next = Self::next_char_boundary(&self.source_text, self.cursor_pos);
+                    self.source_text.drain(self.cursor_pos..next);
+                    self.dirty = true;
+                    self.ensure_cursor_visible();
+                }
+            }
+            "left" => {
+                self.cursor_pos = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
+                self.ensure_cursor_visible();
+            }
+            "right" => {
+                self.cursor_pos = Self::next_char_boundary(&self.source_text, self.cursor_pos);
+                self.ensure_cursor_visible();
+            }
+            "home" => {
+                self.cursor_pos = line_start;
+                self.ensure_cursor_visible();
+            }
+            "end" => {
+                let eff_end = if line_end > line_start
+                    && self.source_text.as_bytes()[line_end - 1] == b'\r'
+                {
+                    line_end - 1
+                } else {
+                    line_end
+                };
+                self.cursor_pos = eff_end;
+                self.ensure_cursor_visible();
+            }
+            "up" => {
+                if line_idx == 0 {
+                    self.cursor_pos = 0;
+                } else {
+                    let prev_end = line_start.saturating_sub(1);
+                    let prev_start = self.source_text[..prev_end]
+                        .rfind('\n')
+                        .map(|i| i + 1)
+                        .unwrap_or(0);
+                    let col_off = Self::byte_offset_for_char_col(
+                        &self.source_text[prev_start..prev_end],
+                        col_chars,
+                    );
+                    self.cursor_pos = prev_start + col_off;
+                }
+                self.ensure_cursor_visible();
+            }
+            "down" => {
+                if line_end >= self.source_text.len() {
+                    self.cursor_pos = self.source_text.len();
+                } else {
+                    let next_start = line_end + 1;
+                    let next_end = self.source_text[next_start..]
+                        .find('\n')
+                        .map(|rel| next_start + rel)
+                        .unwrap_or(self.source_text.len());
+                    let col_off = Self::byte_offset_for_char_col(
+                        &self.source_text[next_start..next_end],
+                        col_chars,
+                    );
+                    self.cursor_pos = next_start + col_off;
+                }
+                self.ensure_cursor_visible();
+            }
+            _ => {
+                if let Some(ch) = &keystroke.key_char {
+                    if !ch.is_empty() && !ch.chars().any(|c| c.is_control()) {
+                        self.insert_text(ch);
+                    }
+                } else if key.chars().count() == 1 && !key.chars().any(|c| c.is_control()) {
+                    self.insert_text(key);
+                }
+            }
         }
     }
 
@@ -570,7 +828,11 @@ impl OpenLatexDesktop {
                     .child(
                         Button::new("compile-btn")
                             .primary()
-                            .label(if self.compiling { "Compiling..." } else { "Compile" })
+                            .label(if self.compiling {
+                                "Compiling..."
+                            } else {
+                                "Compile"
+                            })
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.start_compile();
                                 cx.notify();
@@ -615,8 +877,11 @@ impl OpenLatexDesktop {
                     ),
             )
             .child(
-                div().flex().flex_col().gap_1().children(
-                    self.files.iter().enumerate().map(|(idx, f)| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .children(self.files.iter().enumerate().map(|(idx, f)| {
                         let is_active = active.as_deref() == Some(f.path.as_str());
                         let path = f.path.clone();
                         div()
@@ -640,22 +905,58 @@ impl OpenLatexDesktop {
                                 cx.notify();
                             }))
                             .child(f.path.clone())
-                    }),
-                ),
+                    })),
             )
     }
 
-    fn render_editor(&self) -> impl IntoElement {
+    fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let title = self
             .active_file
             .clone()
             .unwrap_or_else(|| "No file selected".to_string());
-        let preview_lines: Vec<(usize, String)> = self
-            .source_text
-            .lines()
-            .take(55)
-            .enumerate()
-            .map(|(i, l)| (i + 1, l.to_string()))
+        let editor_focus = self.editor_focus.clone();
+        let is_dirty = self.dirty;
+        let is_focused = self.editor_focused;
+        let cursor_pos = self.cursor_pos.min(self.source_text.len());
+
+        // Collect all line byte ranges without truncation (preserving trailing empty lines)
+        let mut line_ranges: Vec<(usize, usize, usize)> = Vec::new();
+        let mut start = 0usize;
+        let mut line_idx = 0usize;
+        let bytes = self.source_text.as_bytes();
+        for (i, &b) in bytes.iter().enumerate() {
+            if b == b'\n' {
+                line_ranges.push((line_idx, start, i));
+                start = i + 1;
+                line_idx += 1;
+            }
+        }
+        line_ranges.push((line_idx, start, self.source_text.len()));
+        let total_lines = line_ranges.len();
+        let scroll_start = self.editor_scroll_line.min(total_lines.saturating_sub(1));
+
+        let rendered_rows: Vec<(usize, bool, String, Option<(String, String)>)> = line_ranges
+            [scroll_start..]
+            .iter()
+            .map(|&(idx, ls, le)| {
+                let raw = &self.source_text[ls..le];
+                let display = raw.strip_suffix('\r').unwrap_or(raw);
+                let has_cursor = is_focused && cursor_pos >= ls && cursor_pos <= le;
+                if has_cursor {
+                    let mut split = (cursor_pos - ls).min(display.len());
+                    while split > 0 && !display.is_char_boundary(split) {
+                        split -= 1;
+                    }
+                    (
+                        idx + 1,
+                        true,
+                        String::new(),
+                        Some((display[..split].to_string(), display[split..].to_string())),
+                    )
+                } else {
+                    (idx + 1, false, display.to_string(), None)
+                }
+            })
             .collect();
 
         div()
@@ -677,39 +978,126 @@ impl OpenLatexDesktop {
                     .border_color(rgb(BORDER))
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(TEXT_PRIMARY))
-                            .child(title),
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child(title),
+                            )
+                            .child(if is_dirty {
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(ACCENT))
+                                    .child("•")
+                                    .into_any_element()
+                            } else {
+                                div().into_any_element()
+                            }),
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(rgb(TEXT_DIM))
-                            .child(format!("{} lines · UTF-8", self.source_text.lines().count())),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child(format!("{total_lines} lines · UTF-8")),
+                            )
+                            .child(
+                                Button::new("save-file-btn")
+                                    .label(if is_dirty { "Save •" } else { "Save" })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.save_active_file();
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
             .child(
                 div()
+                    .id("latex-editor-surface")
+                    .track_focus(&editor_focus)
                     .flex_1()
                     .flex()
                     .flex_col()
                     .p_3()
                     .gap_0p5()
                     .overflow_hidden()
-                    .children(preview_lines.into_iter().map(|(ln, text)| {
-                        div()
-                            .flex()
-                            .gap_3()
-                            .text_xs()
-                            .child(
+                    .cursor_text()
+                    .font_family("Consolas")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.editor_focused = true;
+                        this.editor_focus.focus(window, cx);
+                        cx.notify();
+                    }))
+                    .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                        let lines = match ev.delta {
+                            ScrollDelta::Lines(p) => p.y.round() as i32,
+                            ScrollDelta::Pixels(p) => (p.y / px(16.0)).round() as i32,
+                        };
+                        if lines > 0 {
+                            this.editor_scroll_line =
+                                this.editor_scroll_line.saturating_sub(lines as usize);
+                            cx.notify();
+                        } else if lines < 0 {
+                            let max_scroll = this.source_text.split('\n').count().saturating_sub(1);
+                            this.editor_scroll_line = this
+                                .editor_scroll_line
+                                .saturating_add(lines.unsigned_abs() as usize)
+                                .min(max_scroll);
+                            cx.notify();
+                        }
+                    }))
+                    .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                        this.editor_focused = true;
+                        this.handle_editor_key(ev);
+                        cx.notify();
+                    }))
+                    .children(rendered_rows.into_iter().map(
+                        |(ln, is_active, text, caret_parts)| {
+                            let content = if let Some((before, after)) = caret_parts {
                                 div()
-                                    .w(px(30.0))
-                                    .text_color(rgb(TEXT_DIM))
-                                    .child(format!("{ln:>3}")),
-                            )
-                            .child(div().text_color(rgb(TEXT_PRIMARY)).child(text))
-                    })),
+                                    .flex()
+                                    .items_center()
+                                    .whitespace_nowrap()
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child(before)
+                                    .child(div().w(px(2.0)).h(px(14.0)).bg(rgb(ACCENT)))
+                                    .child(after)
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .whitespace_nowrap()
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child(if text.is_empty() {
+                                        " ".to_string()
+                                    } else {
+                                        text
+                                    })
+                                    .into_any_element()
+                            };
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .text_xs()
+                                .bg(rgb(if is_active { BG_CHROME } else { BG_CANVAS }))
+                                .child(
+                                    div()
+                                        .w(px(30.0))
+                                        .text_color(rgb(if is_active { ACCENT } else { TEXT_DIM }))
+                                        .child(format!("{ln:>3}")),
+                                )
+                                .child(content)
+                        },
+                    )),
             )
     }
 
@@ -719,7 +1107,9 @@ impl OpenLatexDesktop {
         let compile_badge = match &self.last_compile {
             Some(c) if c.ok => format!("{} ms", c.duration_ms),
             Some(_) => "Error".to_string(),
-            None if pdf_exists => format!("{} / {}", self.pdf_page + 1, self.pdf_total_pages.max(1)),
+            None if pdf_exists => {
+                format!("{} / {}", self.pdf_page + 1, self.pdf_total_pages.max(1))
+            }
             None => "Pending".to_string(),
         };
         let preview_path = self.pdf_preview_png.clone();
@@ -769,54 +1159,50 @@ impl OpenLatexDesktop {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .child(
-                                Button::new("pdf-prev-btn")
-                                    .label("<")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if page_num > 0 {
-                                            this.pdf_page -= 1;
-                                            this.render_pdf_page();
-                                            cx.notify();
-                                        }
-                                    })),
-                            )
+                            .child(Button::new("pdf-prev-btn").label("<").on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if page_num > 0 {
+                                        this.pdf_page -= 1;
+                                        this.render_pdf_page();
+                                        cx.notify();
+                                    }
+                                },
+                            )))
                             .child(
                                 div()
                                     .px_2()
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child(format!("{}/{}", if total > 0 { page_num + 1 } else { 0 }, total)),
+                                    .child(format!(
+                                        "{}/{}",
+                                        if total > 0 { page_num + 1 } else { 0 },
+                                        total
+                                    )),
                             )
-                            .child(
-                                Button::new("pdf-next-btn")
-                                    .label(">")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if page_num + 1 < total {
-                                            this.pdf_page += 1;
-                                            this.render_pdf_page();
-                                            cx.notify();
-                                        }
-                                    })),
-                            )
-                            .child(
-                                Button::new("pdf-zoom-out-btn")
-                                    .label("-")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.pdf_scale = (this.pdf_scale - 0.25).max(0.75);
+                            .child(Button::new("pdf-next-btn").label(">").on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if page_num + 1 < total {
+                                        this.pdf_page += 1;
                                         this.render_pdf_page();
                                         cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("pdf-zoom-in-btn")
-                                    .label("+")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.pdf_scale = (this.pdf_scale + 0.25).min(3.0);
-                                        this.render_pdf_page();
-                                        cx.notify();
-                                    })),
-                            ),
+                                    }
+                                },
+                            )))
+                            .child(Button::new("pdf-zoom-out-btn").label("-").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.pdf_scale = (this.pdf_scale - 0.25).max(0.75);
+                                    this.render_pdf_page();
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(Button::new("pdf-zoom-in-btn").label("+").on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.pdf_scale = (this.pdf_scale + 0.25).min(3.0);
+                                    this.render_pdf_page();
+                                    cx.notify();
+                                }),
+                            )),
                     ),
             )
             .child(
@@ -827,7 +1213,11 @@ impl OpenLatexDesktop {
                     .justify_center()
                     .rounded_lg()
                     .overflow_hidden()
-                    .bg(rgb(if preview_path.is_some() { PAPER } else { BG_CANVAS }))
+                    .bg(rgb(if preview_path.is_some() {
+                        PAPER
+                    } else {
+                        BG_CANVAS
+                    }))
                     .border_1()
                     .border_color(rgb(BORDER))
                     .child(if let Some(path) = preview_path {
@@ -962,8 +1352,7 @@ impl OpenLatexDesktop {
                 .unwrap_or_default();
             let term_focus = self.terminal_focus.clone();
             let status_fallback = self.agent_status.clone();
-            let has_content = !styled_rows.is_empty()
-                && styled_rows.iter().any(|r| !r.is_empty());
+            let has_content = !styled_rows.is_empty() && styled_rows.iter().any(|r| !r.is_empty());
 
             div()
                 .flex_1()
@@ -977,47 +1366,48 @@ impl OpenLatexDesktop {
                         .items_center()
                         .justify_between()
                         .gap_2()
-                        .child(
-                            div().flex().items_center().gap_1p5().children(
-                                choices.into_iter().enumerate().map(|(idx, (id, label))| {
-                                    let is_sel = self.selected_agent == id;
-                                    div()
-                                        .id(("agent-choice", idx))
-                                        .cursor_pointer()
-                                        .px_2p5()
-                                        .py_0p5()
-                                        .rounded_md()
-                                        .bg(rgb(if is_sel { ACCENT_SOFT } else { BG_SURFACE }))
-                                        .border_1()
-                                        .border_color(rgb(if is_sel { ACCENT } else { BORDER }))
-                                        .text_xs()
-                                        .text_color(rgb(if is_sel { TEXT_PRIMARY } else { TEXT_MUTED }))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.selected_agent = id.clone();
-                                            cx.notify();
-                                        }))
-                                        .child(label)
-                                }),
-                            ),
-                        )
+                        .child(div().flex().items_center().gap_1p5().children(
+                            choices.into_iter().enumerate().map(|(idx, (id, label))| {
+                                let is_sel = self.selected_agent == id;
+                                div()
+                                    .id(("agent-choice", idx))
+                                    .cursor_pointer()
+                                    .px_2p5()
+                                    .py_0p5()
+                                    .rounded_md()
+                                    .bg(rgb(if is_sel { ACCENT_SOFT } else { BG_SURFACE }))
+                                    .border_1()
+                                    .border_color(rgb(if is_sel { ACCENT } else { BORDER }))
+                                    .text_xs()
+                                    .text_color(rgb(if is_sel { TEXT_PRIMARY } else { TEXT_MUTED }))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.selected_agent = id.clone();
+                                        cx.notify();
+                                    }))
+                                    .child(label)
+                            }),
+                        ))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(
-                                    Button::new("agent-mcp-btn")
-                                        .label("Install MCP")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.install_mcp_all();
-                                            cx.notify();
-                                        })),
-                                )
+                                .child(Button::new("agent-mcp-btn").label("Install MCP").on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.install_mcp_all();
+                                        cx.notify();
+                                    }),
+                                ))
                                 .child(
                                     Button::new("agent-start-btn")
                                         .primary()
-                                        .label(if term_running { "Restart" } else { "Start Terminal" })
+                                        .label(if term_running {
+                                            "Restart"
+                                        } else {
+                                            "Start Terminal"
+                                        })
                                         .on_click(cx.listener(|this, _, window, cx| {
+                                            this.editor_focused = false;
                                             this.start_agent();
                                             this.terminal_focus.focus(window, cx);
                                             cx.notify();
@@ -1031,14 +1421,12 @@ impl OpenLatexDesktop {
                                             cx.notify();
                                         })),
                                 )
-                                .child(
-                                    Button::new("agent-stop-btn")
-                                        .label("Stop")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.stop_agent();
-                                            cx.notify();
-                                        })),
-                                ),
+                                .child(Button::new("agent-stop-btn").label("Stop").on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.stop_agent();
+                                        cx.notify();
+                                    }),
+                                )),
                         ),
                 )
                 .child(
@@ -1057,7 +1445,9 @@ impl OpenLatexDesktop {
                         .cursor_text()
                         .font_family("Consolas")
                         .on_click(cx.listener(|this, _, window, cx| {
+                            this.editor_focused = false;
                             this.terminal_focus.focus(window, cx);
+                            cx.notify();
                         }))
                         .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                             if let Some(t) = &this.terminal {
@@ -1084,7 +1474,8 @@ impl OpenLatexDesktop {
                                 .child(status_fallback)
                                 .into_any_element()
                         } else {
-                            let max_rows = 24usize;
+                            let (_, term_rows) = self.estimate_terminal_dims();
+                            let max_rows = term_rows as usize;
                             let start = styled_rows.len().saturating_sub(max_rows);
                             div()
                                 .flex_1()
@@ -1093,11 +1484,7 @@ impl OpenLatexDesktop {
                                 .justify_end()
                                 .children(styled_rows[start..].iter().map(|runs| {
                                     if runs.is_empty() {
-                                        div()
-                                            .h(px(16.0))
-                                            .text_xs()
-                                            .child(" ")
-                                            .into_any_element()
+                                        div().h(px(16.0)).text_xs().child(" ").into_any_element()
                                     } else {
                                         div()
                                             .flex()
@@ -1147,34 +1534,32 @@ impl OpenLatexDesktop {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(
-                        div().flex().items_center().gap_2().children(
-                            tabs.into_iter().enumerate().map(|(idx, (tab, label))| {
-                                let active = self.bottom_tab == tab;
-                                div()
-                                    .id(("bottom-tab", idx))
-                                    .cursor_pointer()
-                                    .px_2p5()
-                                    .py_1()
-                                    .rounded_md()
-                                    .bg(rgb(if active { ACCENT_SOFT } else { BG_CHROME }))
-                                    .border_1()
-                                    .border_color(rgb(if active { ACCENT } else { BG_CHROME }))
-                                    .text_xs()
-                                    .font_weight(if active {
-                                        FontWeight::SEMIBOLD
-                                    } else {
-                                        FontWeight::NORMAL
-                                    })
-                                    .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.bottom_tab = tab;
-                                        cx.notify();
-                                    }))
-                                    .child(label)
-                            }),
-                        ),
-                    )
+                    .child(div().flex().items_center().gap_2().children(
+                        tabs.into_iter().enumerate().map(|(idx, (tab, label))| {
+                            let active = self.bottom_tab == tab;
+                            div()
+                                .id(("bottom-tab", idx))
+                                .cursor_pointer()
+                                .px_2p5()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgb(if active { ACCENT_SOFT } else { BG_CHROME }))
+                                .border_1()
+                                .border_color(rgb(if active { ACCENT } else { BG_CHROME }))
+                                .text_xs()
+                                .font_weight(if active {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.bottom_tab = tab;
+                                    cx.notify();
+                                }))
+                                .child(label)
+                        }),
+                    ))
                     .child(
                         div()
                             .text_xs()
@@ -1187,8 +1572,9 @@ impl OpenLatexDesktop {
 }
 
 impl Render for OpenLatexDesktop {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.poll_compile();
+        self.sync_terminal_size(window);
         div()
             .flex()
             .flex_col()
@@ -1197,42 +1583,39 @@ impl Render for OpenLatexDesktop {
             .child(self.render_header())
             .child(self.render_toolbar(cx))
             .child(
-                div()
-                    .flex_1()
-                    .overflow_hidden()
-                    .child(
-                        v_resizable("workspace-vsplit")
-                            .child(
-                                resizable_panel()
-                                    .size_range(px(220.0)..gpui_kit::Pixels::MAX)
-                                    .child(
-                                        h_resizable("main-split")
-                                            .child(
-                                                resizable_panel()
-                                                    .size(px(220.0))
-                                                    .size_range(px(140.0)..px(420.0))
-                                                    .child(self.render_sidebar(cx)),
-                                            )
-                                            .child(
-                                                resizable_panel()
-                                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
-                                                    .child(self.render_editor()),
-                                            )
-                                            .child(
-                                                resizable_panel()
-                                                    .size(px(480.0))
-                                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
-                                                    .child(self.render_proof_pane(cx)),
-                                            ),
-                                    ),
-                            )
-                            .child(
-                                resizable_panel()
-                                    .size(px(300.0))
-                                    .size_range(px(96.0)..px(680.0))
-                                    .child(self.render_bottom_panel(cx)),
-                            ),
-                    ),
+                div().flex_1().overflow_hidden().child(
+                    v_resizable("workspace-vsplit")
+                        .child(
+                            resizable_panel()
+                                .size_range(px(220.0)..gpui_kit::Pixels::MAX)
+                                .child(
+                                    h_resizable("main-split")
+                                        .child(
+                                            resizable_panel()
+                                                .size(px(220.0))
+                                                .size_range(px(140.0)..px(420.0))
+                                                .child(self.render_sidebar(cx)),
+                                        )
+                                        .child(
+                                            resizable_panel()
+                                                .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                                .child(self.render_editor(cx)),
+                                        )
+                                        .child(
+                                            resizable_panel()
+                                                .size(px(480.0))
+                                                .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                                .child(self.render_proof_pane(cx)),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            resizable_panel()
+                                .size(px(300.0))
+                                .size_range(px(96.0)..px(680.0))
+                                .child(self.render_bottom_panel(cx)),
+                        ),
+                ),
             )
     }
 }

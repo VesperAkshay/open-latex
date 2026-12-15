@@ -31,14 +31,13 @@ pub fn resolve_safe_path(root: &Path, rel: &str) -> Result<PathBuf> {
 }
 
 pub fn init_project(dir: &Path, template: &str, engine: &str) -> Result<()> {
-    let tex = templates::template_main_tex(template)
-        .with_context(|| {
-            let names: Vec<&str> = templates::TEMPLATES.iter().map(|(n, _)| *n).collect();
-            format!(
-                "Unknown template '{template}'. Available templates: {}",
-                names.join(", ")
-            )
-        })?;
+    let tex = templates::template_main_tex(template).with_context(|| {
+        let names: Vec<&str> = templates::TEMPLATES.iter().map(|(n, _)| *n).collect();
+        format!(
+            "Unknown template '{template}'. Available templates: {}",
+            names.join(", ")
+        )
+    })?;
 
     fs::create_dir_all(dir.join("sections"))?;
     fs::create_dir_all(dir.join("figures"))?;
@@ -91,8 +90,7 @@ fn collect_files(root: &Path, current: &Path, out: &mut Vec<FileEntry>) -> Resul
 
         // Skip internal, hidden, build, and editor-tooling directories
         if path.is_dir() {
-            if name.starts_with('.')
-                || matches!(name.as_str(), "build" | "target" | "node_modules")
+            if name.starts_with('.') || matches!(name.as_str(), "build" | "target" | "node_modules")
             {
                 continue;
             }
@@ -102,7 +100,12 @@ fn collect_files(root: &Path, current: &Path, out: &mut Vec<FileEntry>) -> Resul
             if name.starts_with('.')
                 || matches!(
                     name.as_str(),
-                    "AGENTS.md" | "CLAUDE.md" | "Cargo.toml" | "Cargo.lock" | "install.sh" | "README.md"
+                    "AGENTS.md"
+                        | "CLAUDE.md"
+                        | "Cargo.toml"
+                        | "Cargo.lock"
+                        | "install.sh"
+                        | "README.md"
                 )
             {
                 continue;
@@ -114,7 +117,19 @@ fn collect_files(root: &Path, current: &Path, out: &mut Vec<FileEntry>) -> Resul
                 .to_lowercase();
             if matches!(
                 ext.as_str(),
-                "aux" | "log" | "out" | "toc" | "fls" | "fdb_latexmk" | "gz" | "bbl" | "blg" | "bak" | "rs" | "sh" | "lock"
+                "aux"
+                    | "log"
+                    | "out"
+                    | "toc"
+                    | "fls"
+                    | "fdb_latexmk"
+                    | "gz"
+                    | "bbl"
+                    | "blg"
+                    | "bak"
+                    | "rs"
+                    | "sh"
+                    | "lock"
             ) {
                 continue;
             }

@@ -21,9 +21,33 @@ esac
 INSTALLED_PREBUILT=0
 if [ -n "$TARGET" ] && command -v curl >/dev/null 2>&1; then
   URL="https://github.com/${REPO}/releases/latest/download/open-latex-${TARGET}.tar.gz"
+  SHA_URL="${URL}.sha256"
   TMP_ARCHIVE="/tmp/open-latex-${TARGET}.tar.gz"
+  TMP_SHA="${TMP_ARCHIVE}.sha256"
   echo "==> Downloading open-latex (${TARGET})..."
   if curl -fsSL "$URL" -o "$TMP_ARCHIVE" 2>/dev/null; then
+    if curl -fsSL "$SHA_URL" -o "$TMP_SHA" 2>/dev/null; then
+      EXPECTED_HASH="$(awk '{print $1}' "$TMP_SHA")"
+      if command -v sha256sum >/dev/null 2>&1; then
+        ACTUAL_HASH="$(sha256sum "$TMP_ARCHIVE" | awk '{print $1}')"
+      elif command -v shasum >/dev/null 2>&1; then
+        ACTUAL_HASH="$(shasum -a 256 "$TMP_ARCHIVE" | awk '{print $1}')"
+      else
+        echo "Warning: neither sha256sum nor shasum found; skipping checksum verification." >&2
+        ACTUAL_HASH=""
+      fi
+      if [ -n "$ACTUAL_HASH" ] && [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
+        echo "Error: SHA-256 checksum mismatch for open-latex-${TARGET}.tar.gz" >&2
+        echo "  Expected: ${EXPECTED_HASH}" >&2
+        echo "  Actual:   ${ACTUAL_HASH}" >&2
+        rm -f "$TMP_ARCHIVE" "$TMP_SHA"
+        exit 1
+      fi
+      rm -f "$TMP_SHA"
+    else
+      echo "Warning: checksum file (${SHA_URL}) not available; continuing without verification." >&2
+      rm -f "$TMP_SHA"
+    fi
     tar -xzf "$TMP_ARCHIVE" -C "$INSTALL_DIR"
     chmod +x "${INSTALL_DIR}/open-latex"
     rm -f "$TMP_ARCHIVE"
