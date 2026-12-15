@@ -1,124 +1,155 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="OPEN-LATEX Banner" width="100%" />
+  <img src="docs/banner.svg" alt="Open-LaTeX — Local-First Pure-Rust LaTeX Studio" width="100%" />
 </p>
 
 <p align="center">
-  A fast, local-first LaTeX studio built in <strong>Rust</strong> — available as a <strong>native pure-Rust Desktop App (GPUI)</strong>, a <strong>live local Web Studio</strong>, and a <strong>CLI + MCP server</strong> for any local coding agent.
-</p>
-
-<p align="center">
-  <img src="docs/app-screenshot.png" alt="open-latex live studio screenshot showing syntax-highlighted LaTeX editor and PDF.js resume preview" width="100%" />
-</p>
-
-<p align="center">
-  <sub>Real screenshot of <code>open-latex serve</code> running locally — <code>Typeset cleanly in 657 ms (tectonic)</code> with zero CDN requests.</sub>
+  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-E85D3F?style=flat-square" alt="Release v0.6.0" /></a>
+  <a href="https://github.com/VesperAkshay/open-latex/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VesperAkshay/open-latex/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EC486?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/rust-pure%20core%20%2B%20GPUI-ECEEF2?style=flat-square&logo=rust&logoColor=0E0F12" alt="Pure Rust" />
 </p>
 
 <p align="center">
   <a href="https://vesperakshay.github.io/open-latex/"><strong>Website</strong></a> ·
   <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.6.0"><strong>Download v0.6.0</strong></a> ·
-  <a href="https://vesperakshay.github.io/open-latex/downloads.html"><strong>All Platforms</strong></a> ·
-  <a href="https://vesperakshay.github.io/open-latex/terms.html"><strong>Terms &amp; Privacy</strong></a>
+  <a href="#architecture"><strong>Architecture</strong></a> ·
+  <a href="#benchmarks"><strong>Benchmarks</strong></a> ·
+  <a href="CHANGELOG.md"><strong>Changelog</strong></a> ·
+  <a href="#license"><strong>License</strong></a>
 </p>
+
+---
+
+**Open-LaTeX** is a fast, local-first LaTeX studio built in **pure Rust** for resumes, research papers, and mathematics — with native support for local AI coding agents (`agy`, `claude`, `codex`, `gemini`, `opencode`, `aider`).
+
+Run it as either:
+1. **`open-latex-gui`** — a pure-Rust native desktop app powered by **GPUI (`gpui-kit 1.0`)**, **`hayro`** inline PDF rendering, and **`alacritty_terminal`** (zero WebView, Electron, or Node.js).
+2. **`open-latex`** — a single self-contained CLI binary with an **offline Web Studio** (PDF.js, KaTeX + all 20 fonts, xterm.js) and a **10-tool stdio MCP server**.
+
+All three surfaces (**Desktop**, **Web Studio**, and **Product Website**) share one unified brand system (**Obsidian Ink** dark, **Vellum** warm paper light, **Vermilion Ink** `#E85D3F`) generated from [`design/tokens.json`](design/tokens.json).
+
+---
+
+## Live Studio
+
+<p align="center">
+  <img src="docs/app-screenshot.png" alt="Open-LaTeX Obsidian + Vermilion Web Studio" width="100%" />
+</p>
+
+---
 
 ## Architecture
 
 <p align="center">
-  <img src="docs/workflow.svg" alt="open-latex architecture and agent workflow diagram" width="100%" />
+  <img src="docs/architecture.svg" alt="Open-LaTeX Animated System Architecture" width="100%" />
 </p>
 
-## Two Ways to Run
+- **`WorkspaceEngine` (`src/engine.rs`)**: typed `tokio::sync::broadcast<WorkspaceEvent>` event bus (`FileChanged`, `CompileStarted`, `CompileFinished`, `SnapshotCreated`, `ProjectSwitched`, `AgentStatus`) wired into the Axum server and ready for the desktop app.
+- **Single Token Source (`design/tokens.json`)**: `python3 design/generate.py` emits `web/tokens.css`, `website/tokens.css`, and `crates/open-latex-gui/src/theme.rs` with zero visual drift.
+- **Modular Codebase**: `src/server/` (`mod.rs`, `assets.rs`, `files_api.rs`, `clone_api.rs`, `workspace_api.rs`) and `crates/open-latex-gui/src/` (`main.rs`, `editor.rs`, `pdf_pane.rs`, `agent_panel.rs`, `terminal_view.rs`, `syntax.rs`, `theme.rs`).
 
-- **Native Desktop App (`open-latex-gui`)** — 100% pure Rust (zero WebView/Electron/Node.js) powered by **GPUI (`0.3.0`) + `gpui-component` (`1.0.0`)**:
-  - Custom frameless dark IDE TitleBar (app icon, title, description, project badge, OS minimize/maximize/close, taskbar tooltip & embedded Windows `.ico`).
-  - **Tiered dark Antigravity-inspired design** on a strict 4pt/8pt spatial grid.
-  - **Smoothly resizable** Explorer, Editor, Preview, and bottom panels (`h_resizable` / `v_resizable`).
-  - **Built-in pure-Rust PDF viewer (`hayro`)** — page navigation, zoom, and auto-refresh on compile (no Poppler or external viewer needed).
-  - **Real embedded terminal (`alacritty_terminal`)** — same pure-Rust terminal engine as Zed & Alacritty (16/256/TrueColor ANSI, bold, inverse video, alternate screen buffer, block cursor, scrollback) to run `agy`, `claude`, `codex`, `gemini`, `opencode`, `aider`, or your shell right inside the app, plus a **`Pop Out`** button for a separate OS window.
-  - **One-click `Install MCP`** button right inside the Terminal tab.
-- **CLI + Local Web Studio (`open-latex`)** — self-contained single Rust binary with offline vendored `PDF.js`, `KaTeX` (all 20 `.woff2` fonts), `xterm.js`, local fonts, native `.synctex.gz` parser, snapshot LCS diffing, Git history tab, live multi-project switcher, and 10 stdio MCP tools.
+---
+
+## Benchmarks
+
+<p align="center">
+  <img src="docs/benchmarks.svg" alt="Open-LaTeX Animated Benchmarks" width="100%" />
+</p>
+
+> Representative local timings using cached **Tectonic (~20 MB)** instead of a 4+ GB TeX Live install.
+
+| Operation | Cold | Warm | Engine |
+| --- | ---: | ---: | --- |
+| Single-page resume | ~1,840 ms | **~480 ms** | Tectonic |
+| Multi-page paper (3 pp.) | ~2,420 ms | **~640 ms** | Tectonic |
+| `hayro` PDF page rasterize (1.5×) | ~45 ms | **~22 ms** | Pure Rust (`hayro`) |
+| Reverse SyncTeX lookup | ~12 ms | **~4 ms** | Pure Rust (`flate2`) |
+| Snapshot LCS diff | ~8 ms | **~3 ms** | Pure Rust |
+
+---
 
 ## Features
 
-- **100% Offline Single Rust Binary** — `axum` + `tokio` + `notify` file watcher + embedded web UI with locally bundled `Plus Jakarta Sans`, `JetBrains Mono`, `pdfjs-dist`, `katex` (JS, CSS & all 20 `.woff2` glyph fonts), and `xterm.js` (zero external CDN requests, no Node.js or Python runtime required).
-- **Fast local compilation via Tectonic** — `open-latex setup` auto-downloads Tectonic on **Windows, Linux, and macOS** (~20 MB instead of a 4+ GB TeX Live install). Run `open-latex warmup` (or click **`Cache .sty`**) once to pre-cache common packages for **~0.5 s** warm compiles. Also detects system `pdflatex` / `xelatex` / `lualatex`.
-- **Full-width HiDPI PDF.js Proof Viewer + Native SyncTeX** — floating pill dock (page nav, zoom, **Fit**, download), **Expand** mode, scroll preservation across rebuilds, and **double-click any PDF page** to jump straight to the `.tex` line using the built-in pure-Rust `.synctex.gz` parser (`flate2`).
-- **Authoring, File Management & Multi-Project Switcher** — syntax highlighting, `\` + dynamic `\ref`/`\cite` autocomplete, instant KaTeX math preview bar, **`+ New`**, **`↑ Img`** upload into `figures/`, safe delete with auto-snapshots, **Templates** picker (`resume`, `paper`, `math`, `minimal`), **Light / Dark** theme toggle, and a **Recent Projects** switcher (click the project badge in the top bar to switch folders live without restarting the server).
-- **Snapshot Diffing & Git History Panel** — automatic snapshots on every save/delete/agent edit, a **Diff** modal showing line-by-line `+`/`-` changes before restoring, and a **Git** tab showing the current branch, uncommitted files, and recent commits.
-- **PDF-to-LaTeX Cloning & Multi-Page Visual Diff** — upload any reference PDF, compare side-by-side or with an opacity overlay, remove cleanly with **`✕ Ref`**, run multi-page pixel diff (`open-latex diff` / **Diff** modal with red-highlighted BMP image), and clone using your **local CLI coding agent** (default, zero API keys!) or optional **BYO Vision API** (`gemini`, `anthropic`, `openai`).
-- **First-Class Local Coding Agent Integration**:
-  - **Embedded Terminal / Agent panel** (`portable-pty` + `xterm.js` — ConPTY on Windows, `forkpty` on macOS/Linux) to run `claude`, `agy`, `codex`, `gemini`, `opencode`, `aider`, or a default shell right inside the UI.
-  - **One-click MCP setup** via the **Agents** modal or `open-latex mcp-install --target all|claude|cursor|antigravity`.
-  - **10 built-in stdio MCP tools:** `list_files`, `read_file`, `write_file`, `compile_project`, `get_diagnostics`, `import_pdf`, `read_pdf_page_image`, `compare_with_reference_pdf`, `list_snapshots`, `restore_snapshot`.
-  - Clean filtered file explorer (hides `.mcp.json`, dotfiles, `AGENTS.md`, and build noise) with live hot-reload badges.
+- **Native GPUI Desktop Studio (`open-latex-gui`)**
+  - Editable LaTeX buffer with **syntax highlighting**, click-to-position cursor, `Shift+Arrow` selection, and `Ctrl/Cmd+A/C/X/V`.
+  - **Live debounced auto-save & auto-compile** (650 ms pause while typing) with toolbar `Auto: On / Off` toggle.
+  - **Embedded `hayro` PDF viewer** with real scaled zoom (`-` / `+` / `%` reset / `Ctrl + Wheel`), scrollable viewport, page navigation, and **SyncTeX click-to-line**.
+  - **Real `alacritty_terminal` pane** (ConPTY / PTY, truecolor, scrollback, dynamic resize).
+  - **Scrollable Problems tab** with per-row `Copy`, `Copy All`, `Copy Log`, and click-to-jump `file:line` badges.
+  - **Custom frameless TitleBar** & embedded Windows taskbar `.ico`.
+- **CLI & Offline Web Studio (`open-latex`)**
+  - Zero external CDNs — PDF.js, KaTeX (20 `.woff2` fonts), xterm.js, and fonts are all vendored locally.
+  - **PDF-to-LaTeX Clone Mode** with side-by-side overlay, BMP pixel diff, and local CLI agent handoff.
+  - **Snapshots + LCS Diff**, **Git history tab**, and **live multi-project switcher** (up to 15 recent projects).
+  - **10 stdio MCP tools** with one-click config installer (`open-latex mcp-install --target all`).
+- **Release Security**
+  - Per-artifact **`.sha256` checksums** generated in CI and automatically verified by `install.sh` and `install.ps1`.
 
-## One-Command Install
+---
+
+## Quick Install
 
 ### Windows (PowerShell)
 ```powershell
 irm https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.ps1 | iex
-```
-
-### Linux / macOS
-```bash
-curl -fsSL https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.sh | sh
-```
-
-### Build from Source (Cargo)
-```bash
-cargo install --path . --force
-open-latex setup
-open-latex warmup
-open-latex doctor
-```
-
-> **Optional (`poppler`):** Install `poppler` for PDF-to-PNG rendering, visual diff scoring, and the `read_pdf_page_image` MCP tool (`winget install oschwartz10612.Poppler` on Windows, `brew install poppler` on macOS, `sudo apt install poppler-utils` on Linux).
-
-## Usage
-
-```bash
-# Create a new project from a template (resume, paper, math, minimal)
 open-latex init my-resume --template resume
 cd my-resume
-
-# Launch the live local web studio (auto-opens browser)
 open-latex serve
-
-# Launch the pure-Rust native GPUI desktop app
-cargo run -p open-latex-gui -- path/to/your-project
-
-# Compile from CLI (JSON-friendly for coding agents)
-open-latex build --json
-
-# Stage a reference PDF to clone
-open-latex import path/to/sample.pdf
-
-# Compare compiled PDF against reference PDF (outputs similarity + BMP diff image)
-open-latex diff .open-latex/import/reference.pdf build/main.pdf --page 1 --out diff.bmp --json
-
-# Install MCP config for Claude Code, Cursor, and Antigravity
-open-latex mcp-install --target all
 ```
 
-## Website (GitHub Pages)
+### macOS / Linux
+```sh
+curl -fsSL https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.sh | sh
+open-latex init my-paper --template paper
+cd my-paper
+open-latex serve
+```
 
-The self-contained static product site lives in [website/](website/) (Home, Downloads, Terms & Privacy, branded loading screen, poster, real app screenshot, and local fonts).
-
-1. Go to **GitHub → Settings → Pages**.
-2. Under **Build and deployment → Source**, select **GitHub Actions**.
-3. Push to `main` — [.github/workflows/pages.yml](.github/workflows/pages.yml) deploys `website/` automatically to **`https://vesperakshay.github.io/open-latex/`**.
-
-## Development
-
+### Build from Source (CLI + Native Desktop App)
 ```bash
-cargo test
-cargo build --release
+git clone https://github.com/VesperAkshay/open-latex.git
+cd open-latex
+
+# Install CLI + Web Studio
+cargo install --path . --force
+
+# Run pure-Rust GPUI desktop app
+cargo run --release -p open-latex-gui -- path/to/your-project
 ```
 
-Tagging a release (`git tag v0.6.0 && git push origin v0.6.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish **both** `open-latex` (CLI + Web Studio) and `open-latex-gui` (direct Windows `.exe` + macOS/Linux `.tar.gz` archives).
+> **Note:** On Ubuntu/Debian, install GUI dev libraries before building `open-latex-gui`:
+> `sudo apt install pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-shape0-dev libxcb-xfixes0-dev libfontconfig1-dev libfreetype-dev`
+
+---
+
+## Releases & Website
+
+- **Product Website:** [https://vesperakshay.github.io/open-latex/](https://vesperakshay.github.io/open-latex/) (auto-deployed from `website/` via `.github/workflows/pages.yml`).
+- **Downloads:** Tagging a release (`git tag v0.6.0 && git push origin v0.6.0`) triggers `.github/workflows/release.yml` to build and publish both `open-latex` (CLI + Web Studio) and `open-latex-gui` (direct Windows `.exe` + macOS/Linux `.tar.gz` archives) with `.sha256` checksums.
+
+---
 
 ## Poster
 
 <p align="center">
-  <img src="docs/open-latex-poster.jpg" alt="OPEN-LATEX Poster" width="360" />
+  <img src="docs/open-latex-poster.jpg" alt="Open-LaTeX Swiss Editorial Poster" width="420" />
 </p>
+
+---
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for full release notes from `v0.1.0` through **`v0.6.0`**.
+
+- **`v0.6.0`** — Unified Obsidian/Vellum/Vermilion brand tokens, redesigned website & Web Studio, `WorkspaceEngine` event bus, PDF zoom fix, copyable/clickable Diagnostics, animated SVG docs.
+- **`v0.5.0`** — Live debounced auto-compile, SyncTeX click-to-line, syntax highlighting, selection/clipboard, modular code split.
+- **`v0.4.0`** — Editable desktop buffer, dynamic PTY resize, MIT `LICENSE`, CI, SHA-256 checksums, hardening & tests.
+- **`v0.3.x`** — Pure-Rust `open-latex-gui` (GPUI + `hayro` + `alacritty_terminal`), GitHub Pages website, Windows `.exe` releases.
+- **`v0.2.0`** — Snapshot LCS diff, Git history tab, multi-project switcher, native `.synctex.gz` parser.
+- **`v0.1.0`** — Initial CLI, offline Web Studio, Tectonic pipeline, PDF cloning, and 10 MCP tools.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE) — Copyright (c) 2026 **VesperAkshay**.

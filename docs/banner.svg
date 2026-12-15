@@ -1,46 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" role="img" aria-label="open-latex banner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="Open-LaTeX — Local-First Pure-Rust LaTeX Studio">
   <defs>
-    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
-      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#252933" stroke-width="1"/>
     </pattern>
+    <radialGradient id="glow" cx="50%" cy="35%" r="55%">
+      <stop offset="0%" stop-color="#E85D3F" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0E0F12" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
-  <!-- Outer rounded cobalt frame -->
-  <rect x="6" y="6" width="1188" height="268" rx="28" fill="#1D42C8" stroke="#000000" stroke-width="6"/>
-  <rect x="9" y="9" width="1182" height="262" rx="25" fill="url(#grid)"/>
+  <rect width="1200" height="280" rx="16" fill="#0E0F12"/>
+  <rect width="1200" height="280" rx="16" fill="url(#grid)"/>
+  <rect width="1200" height="280" rx="16" fill="url(#glow)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="278.5" rx="15.25" fill="none" stroke="#252933" stroke-width="1.5"/>
 
-  <!-- Tactile decorative shapes (asymmetric, rounded) -->
-  <rect x="910" y="34" width="248" height="212" rx="24" fill="#FEEF32" stroke="#000000" stroke-width="5" transform="rotate(2.5 1034 140)"/>
-  <g transform="translate(1034 140) rotate(2.5)">
-    <!-- Minimal precision gear + nib emblem -->
-    <circle cx="0" cy="0" r="64" fill="#FFFFFF" stroke="#000000" stroke-width="5"/>
-    <circle cx="0" cy="0" r="38" fill="#18B838" stroke="#000000" stroke-width="5"/>
-    <circle cx="0" cy="0" r="14" fill="#000000"/>
-    <rect x="-8" y="-82" width="16" height="20" rx="5" fill="#FF4E8E" stroke="#000000" stroke-width="4"/>
-    <rect x="-8" y="62" width="16" height="20" rx="5" fill="#FF4E8E" stroke="#000000" stroke-width="4"/>
-    <rect x="-82" y="-8" width="20" height="16" rx="5" fill="#FF4E8E" stroke="#000000" stroke-width="4"/>
-    <rect x="62" y="-8" width="20" height="16" rx="5" fill="#FF4E8E" stroke="#000000" stroke-width="4"/>
-    <text x="0" y="96" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#000000">TeX · RUST · MCP</text>
+  <!-- Nib mark -->
+  <g transform="translate(88, 76)">
+    <rect width="128" height="128" rx="24" fill="#14161B" stroke="#252933" stroke-width="1.5"/>
+    <path d="M64 26 L92 66 L76 102 L52 102 L36 66 Z" fill="#E85D3F"/>
+    <line x1="64" y1="26" x2="64" y2="70" stroke="#ECEEF2" stroke-width="3"/>
+    <circle cx="64" cy="74" r="6.5" fill="#0E0F12" stroke="#ECEEF2" stroke-width="2.5"/>
+    <path d="M40 78 L64 108 L88 78" fill="none" stroke="#ECEEF2" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
   </g>
 
-  <!-- Main wordmark -->
-  <text x="58" y="138" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="96" font-weight="900" letter-spacing="-3" fill="#FF4E8E" stroke="#000000" stroke-width="5" paint-order="stroke fill">OPEN-LATEX</text>
+  <!-- Title & subtitle -->
+  <text x="248" y="130" font-family="'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif" font-size="72" font-weight="800" fill="#ECEEF2" letter-spacing="-2.5">OPEN<tspan fill="#E85D3F">-</tspan>LATEX</text>
+  <line x1="250" y1="150" x2="720" y2="150" stroke="#E85D3F" stroke-width="3" stroke-linecap="round"/>
+  <text x="250" y="186" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="18" fill="#9CA3B2">Pure-Rust LaTeX studio · GPUI desktop · offline web · MCP agent bus</text>
 
-  <!-- Tagline -->
-  <text x="62" y="182" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">Local-first LaTeX studio built in Rust — fast, offline, and agent-native.</text>
+  <!-- Badges -->
+  <g transform="translate(930, 86)" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="600">
+    <rect width="190" height="32" rx="8" fill="#1B1E25" stroke="#252933"/>
+    <circle cx="18" cy="16" r="4.5" fill="#2EC486">
+      <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="32" y="21" fill="#ECEEF2">v0.6.0 · MIT License</text>
 
-  <!-- Feature pills -->
-  <g transform="translate(62 204)">
-    <rect x="0" y="0" width="142" height="36" rx="18" fill="#FEEF32" stroke="#000000" stroke-width="3.5"/>
-    <text x="71" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="800" fill="#000000">100% OFFLINE</text>
+    <rect y="44" width="190" height="32" rx="8" fill="#1B1E25" stroke="#252933"/>
+    <text x="16" y="65" fill="#E85D3F">~0.5s</text>
+    <text x="64" y="65" fill="#9CA3B2">warm Tectonic</text>
 
-    <rect x="156" y="0" width="150" height="36" rx="18" fill="#FFFFFF" stroke="#000000" stroke-width="3.5"/>
-    <text x="231" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="800" fill="#000000">~0.5s COMPILE</text>
-
-    <rect x="320" y="0" width="154" height="36" rx="18" fill="#18B838" stroke="#000000" stroke-width="3.5"/>
-    <text x="397" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="800" fill="#000000">10 MCP TOOLS</text>
-
-    <rect x="488" y="0" width="176" height="36" rx="18" fill="#FF6641" stroke="#000000" stroke-width="3.5"/>
-    <text x="576" y="23" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="800" fill="#000000">NATIVE SYNCTEX</text>
+    <rect y="88" width="190" height="32" rx="8" fill="#1B1E25" stroke="#252933"/>
+    <text x="16" y="109" fill="#ECEEF2">100% offline</text>
+    <text x="122" y="109" fill="#636B7A">· 0 CDNs</text>
   </g>
 </svg>
