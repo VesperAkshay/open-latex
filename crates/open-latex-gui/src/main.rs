@@ -35,6 +35,7 @@ use theme::{
 
 const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app-icon.jpg");
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum BottomTab {
     Diagnostics,
     Snapshots,
