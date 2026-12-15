@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
@@ -52,6 +52,7 @@ struct OpenLatexDesktop {
     active_file: Option<String>,
     source_text: String,
     dirty: bool,
+    auto_compile_due: Option<Instant>,
     cursor_pos: usize,
     sel_anchor: Option<usize>,
     auto_compile: bool,
@@ -142,7 +143,17 @@ impl OpenLatexDesktop {
             let ok = this.update(cx, |app, cx| {
                 let was_compiling = app.compiling;
                 app.poll_compile();
-                if has_pty || (was_compiling && !app.compiling) {
+                let mut triggered_auto = false;
+                if app.auto_compile && app.dirty && !app.compiling {
+                    if let Some(due) = app.auto_compile_due {
+                        if Instant::now() >= due {
+                            app.auto_compile_due = None;
+                            app.save_active_file();
+                            triggered_auto = true;
+                        }
+                    }
+                }
+                if has_pty || triggered_auto || (was_compiling && !app.compiling) {
                     cx.notify();
                 }
             });
@@ -161,6 +172,7 @@ impl OpenLatexDesktop {
             active_file,
             source_text,
             dirty: false,
+            auto_compile_due: None,
             cursor_pos: 0,
             sel_anchor: None,
             auto_compile: true,

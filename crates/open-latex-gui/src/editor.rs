@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     div, px, rgb, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
@@ -23,10 +25,18 @@ impl OpenLatexDesktop {
             self.active_file = Some(rel_path.clone());
             self.source_text = content;
             self.dirty = false;
+            self.auto_compile_due = None;
             self.cursor_pos = 0;
             self.sel_anchor = None;
             self.editor_scroll_line = 0;
             self.status_text = format!("Opened {rel_path}");
+        }
+    }
+
+    pub(super) fn mark_dirty(&mut self) {
+        self.dirty = true;
+        if self.auto_compile {
+            self.auto_compile_due = Some(Instant::now() + Duration::from_millis(650));
         }
     }
 
@@ -38,6 +48,7 @@ impl OpenLatexDesktop {
         match project::write_text_file(&self.root, &rel, &self.source_text) {
             Ok(()) => {
                 self.dirty = false;
+                self.auto_compile_due = None;
                 self.status_text = format!("Saved {rel}");
                 let is_tex_asset = rel.ends_with(".tex")
                     || rel.ends_with(".bib")
@@ -79,7 +90,7 @@ impl OpenLatexDesktop {
         self.source_text.drain(start..end);
         self.cursor_pos = start;
         self.sel_anchor = None;
-        self.dirty = true;
+        self.mark_dirty();
         self.ensure_cursor_visible();
         true
     }
@@ -155,7 +166,7 @@ impl OpenLatexDesktop {
         self.clamp_cursor();
         self.source_text.insert_str(self.cursor_pos, text);
         self.cursor_pos += text.len();
-        self.dirty = true;
+        self.mark_dirty();
         self.ensure_cursor_visible();
     }
 
@@ -218,7 +229,7 @@ impl OpenLatexDesktop {
                     let prev = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
                     self.source_text.drain(prev..self.cursor_pos);
                     self.cursor_pos = prev;
-                    self.dirty = true;
+                    self.mark_dirty();
                     self.ensure_cursor_visible();
                 }
             }
@@ -226,7 +237,7 @@ impl OpenLatexDesktop {
                 if !self.delete_selection() && self.cursor_pos < self.source_text.len() {
                     let next = Self::next_char_boundary(&self.source_text, self.cursor_pos);
                     self.source_text.drain(self.cursor_pos..next);
-                    self.dirty = true;
+                    self.mark_dirty();
                     self.ensure_cursor_visible();
                 }
             }
