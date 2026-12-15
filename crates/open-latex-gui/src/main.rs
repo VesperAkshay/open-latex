@@ -12,7 +12,7 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::TaskExt as _;
 use gpui_kit::{
-    div, img, px, rgb, size, AppContext as _, Context, FocusHandle, FontWeight,
+    div, img, px, rgb, size, AppContext as _, ClipboardItem, Context, FocusHandle, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, ScrollDelta,
     ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Window, WindowBounds,
     WindowOptions,
@@ -27,6 +27,7 @@ use open_latex::mcp_install::{self, AgentInfo};
 use open_latex::project::{self, FileEntry};
 use open_latex::recent;
 use open_latex::snapshots::{self, GitHistory, SnapshotMeta};
+use open_latex::synctex;
 use terminal_view::AlacrittySession;
 
 const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app-icon.jpg");
@@ -39,12 +40,105 @@ const BG_ACTIVE: u32 = 0x242A3A; // Elevated pills & hover/active chips
 const BORDER: u32 = 0x272C3A; // Subtle 1px hairline border
 const ACCENT: u32 = 0x6C8CFF; // Calm blue-indigo accent
 const ACCENT_SOFT: u32 = 0x1F2842; // Soft active selection fill
+const SEL_BG: u32 = 0x2A3B66; // Editor text selection background
 const TEXT_PRIMARY: u32 = 0xE1E4EC; // High-emphasis text (no harsh #FFFFFF)
 const TEXT_MUTED: u32 = 0x9099AD; // Secondary UI labels
 const TEXT_DIM: u32 = 0x5E6679; // Line numbers & subtle metadata
 const OK_GREEN: u32 = 0x34D399;
 const ERR_RED: u32 = 0xF87171;
 const PAPER: u32 = 0xFFFFFF; // PDF page sheet only
+
+// LaTeX syntax highlighting palette (dark IDE)
+const SYN_COMMENT: u32 = 0x6B7385;
+const SYN_CMD: u32 = 0x7AA2F7;
+const SYN_MATH: u32 = 0x73DACA;
+const SYN_BRACE: u32 = 0xBB9AF7;
+const SYN_AMP: u32 = 0xE0AF68;
+
+/// Tokenize a single LaTeX line into contiguous byte ranges `(start, end, rgb_hex)`.
+fn tokenize_latex_line(line: &str) -> Vec<(usize, usize, u32)> {
+    if line.is_empty() {
+        return Vec::new();
+    }
+    let bytes = line.as_bytes();
+    let len = bytes.len();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let mut in_math = false;
+
+    while i < len {
+        let b = bytes[i];
+        // Comment to end of line
+        if b == b'%' {
+            out.push((i, len, SYN_COMMENT));
+            break;
+        }
+        // Control sequence / escaped char
+        if b == b'\\' {
+            let start = i;
+            i += 1;
+            if i < len {
+                if bytes[i].is_ascii_alphabetic() {
+                    while i < len && bytes[i].is_ascii_alphabetic() {
+                        i += 1;
+                    }
+                    if i < len && bytes[i] == b'*' {
+                        i += 1;
+                    }
+                } else {
+                    let ch_len = line[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+                    i += ch_len;
+                }
+            }
+            out.push((start, i, SYN_CMD));
+            continue;
+        }
+        // Inline/display math delimiter
+        if b == b'$' {
+            let start = i;
+            i += 1;
+            if i < len && bytes[i] == b'$' {
+                i += 1;
+            }
+            in_math = !in_math;
+            out.push((start, i, SYN_MATH));
+            continue;
+        }
+        // Braces and brackets
+        if matches!(b, b'{' | b'}' | b'[' | b']') {
+            out.push((i, i + 1, SYN_BRACE));
+            i += 1;
+            continue;
+        }
+        // Alignment tab / non-breaking space
+        if matches!(b, b'&' | b'~') {
+            out.push((i, i + 1, SYN_AMP));
+            i += 1;
+            continue;
+        }
+        // Plain text run (up to next special byte)
+        let start = i;
+        while i < len {
+            let c = bytes[i];
+            if matches!(
+                c,
+                b'%' | b'\\' | b'$' | b'{' | b'}' | b'[' | b']' | b'&' | b'~'
+            ) {
+                break;
+            }
+            let ch_len = line[i..]
+                .chars()
+                .next()
+                .map(|ch| ch.len_utf8())
+                .unwrap_or(1);
+            i += ch_len;
+        }
+        let color = if in_math { SYN_MATH } else { TEXT_PRIMARY };
+        out.push((start, i, color));
+    }
+
+    out
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BottomTab {
@@ -64,6 +158,8 @@ struct OpenLatexDesktop {
     source_text: String,
     dirty: bool,
     cursor_pos: usize,
+    sel_anchor: Option<usize>,
+    auto_compile: bool,
     editor_scroll_line: usize,
     editor_focus: FocusHandle,
     editor_focused: bool,
@@ -80,6 +176,8 @@ struct OpenLatexDesktop {
     pdf_page: usize,
     pdf_total_pages: usize,
     pdf_scale: f32,
+    pdf_page_pt_w: f64,
+    pdf_page_pt_h: f64,
     pdf_preview_png: Option<PathBuf>,
     pdf_render_gen: u64,
     pdf_error: Option<String>,
@@ -169,6 +267,8 @@ impl OpenLatexDesktop {
             source_text,
             dirty: false,
             cursor_pos: 0,
+            sel_anchor: None,
+            auto_compile: true,
             editor_scroll_line: 0,
             editor_focus,
             editor_focused: false,
@@ -184,6 +284,8 @@ impl OpenLatexDesktop {
             pdf_page: 0,
             pdf_total_pages: 0,
             pdf_scale: 1.5,
+            pdf_page_pt_w: 612.0,
+            pdf_page_pt_h: 792.0,
             pdf_preview_png: None,
             pdf_render_gen: 0,
             pdf_error: None,
@@ -390,6 +492,11 @@ impl OpenLatexDesktop {
             self.pdf_page = pages.len() - 1;
         }
 
+        let page_ref = &pages[self.pdf_page];
+        let (pt_w, pt_h) = page_ref.render_dimensions();
+        self.pdf_page_pt_w = f64::from(pt_w).max(1.0);
+        self.pdf_page_pt_h = f64::from(pt_h).max(1.0);
+
         let cache = RenderCache::new();
         let interpreter_settings = InterpreterSettings::default();
         let render_settings = RenderSettings::default();
@@ -399,7 +506,7 @@ impl OpenLatexDesktop {
             bg_color: WHITE,
         };
         let rendered = hayro_render(
-            &pages[self.pdf_page],
+            page_ref,
             &cache,
             &interpreter_settings,
             &render_settings,
@@ -441,6 +548,7 @@ impl OpenLatexDesktop {
             self.source_text = content;
             self.dirty = false;
             self.cursor_pos = 0;
+            self.sel_anchor = None;
             self.editor_scroll_line = 0;
             self.status_text = format!("Opened {rel_path}");
         }
@@ -455,10 +563,104 @@ impl OpenLatexDesktop {
             Ok(()) => {
                 self.dirty = false;
                 self.status_text = format!("Saved {rel}");
+                let is_tex_asset = rel.ends_with(".tex")
+                    || rel.ends_with(".bib")
+                    || rel.ends_with(".sty")
+                    || rel.ends_with(".cls");
+                if self.auto_compile && is_tex_asset {
+                    self.start_compile();
+                }
             }
             Err(e) => {
                 self.status_text = format!("Save failed ({rel}): {e}");
             }
+        }
+    }
+
+    fn selection_range(&self) -> Option<(usize, usize)> {
+        let anchor = self.sel_anchor?;
+        let a = anchor.min(self.source_text.len());
+        let c = self.cursor_pos.min(self.source_text.len());
+        if a == c {
+            None
+        } else if a < c {
+            Some((a, c))
+        } else {
+            Some((c, a))
+        }
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        let (start, end) = self.selection_range()?;
+        Some(self.source_text[start..end].to_string())
+    }
+
+    fn delete_selection(&mut self) -> bool {
+        let Some((start, end)) = self.selection_range() else {
+            self.sel_anchor = None;
+            return false;
+        };
+        self.source_text.drain(start..end);
+        self.cursor_pos = start;
+        self.sel_anchor = None;
+        self.dirty = true;
+        self.ensure_cursor_visible();
+        true
+    }
+
+    fn jump_to_location(&mut self, rel_file: &str, target_line_1based: u32) {
+        let normalized = rel_file.replace('\\', "/");
+        if self.active_file.as_deref() != Some(normalized.as_str()) {
+            if let Ok(content) = project::read_text_file(&self.root, &normalized) {
+                self.active_file = Some(normalized.clone());
+                self.source_text = content;
+                self.dirty = false;
+            } else {
+                self.status_text = format!("SyncTeX target not found: {normalized}");
+                return;
+            }
+        }
+        let target_idx = target_line_1based.saturating_sub(1) as usize;
+        let mut cur_line = 0usize;
+        let mut byte_pos = 0usize;
+        if target_idx > 0 {
+            for (i, b) in self.source_text.bytes().enumerate() {
+                if b == b'\n' {
+                    cur_line += 1;
+                    if cur_line == target_idx {
+                        byte_pos = i + 1;
+                        break;
+                    }
+                }
+            }
+            if cur_line < target_idx {
+                byte_pos = self.source_text.len();
+            }
+        }
+        self.cursor_pos = byte_pos;
+        self.sel_anchor = None;
+        self.clamp_cursor();
+        self.ensure_cursor_visible();
+        self.editor_focused = true;
+        self.status_text = format!("SyncTeX → {normalized}:{target_line_1based}");
+    }
+
+    fn synctex_click_at(&mut self, y_ratio: f64) -> bool {
+        let pdf_path = project::output_pdf_path(&self.root, &self.main_tex);
+        let Some(synctex_path) = synctex::find_synctex_file(&pdf_path) else {
+            self.status_text = "No .synctex.gz found — compile first".to_string();
+            return false;
+        };
+        let x_pt = self.pdf_page_pt_w * 0.5;
+        let y_pt = self.pdf_page_pt_h * y_ratio.clamp(0.0, 1.0);
+        let page_1based = (self.pdf_page + 1) as u32;
+        if let Some(hit) = synctex::lookup_edit(&synctex_path, &self.root, page_1based, x_pt, y_pt)
+        {
+            self.jump_to_location(&hit.file, hit.line);
+            true
+        } else {
+            self.status_text = format!("SyncTeX: no source mapping on page {page_1based}");
+            false
         }
     }
 
@@ -529,6 +731,7 @@ impl OpenLatexDesktop {
     }
 
     fn insert_text(&mut self, text: &str) {
+        self.delete_selection();
         self.clamp_cursor();
         self.source_text.insert_str(self.cursor_pos, text);
         self.cursor_pos += text.len();
@@ -536,31 +739,62 @@ impl OpenLatexDesktop {
         self.ensure_cursor_visible();
     }
 
-    fn handle_editor_key(&mut self, event: &KeyDownEvent) {
+    fn handle_editor_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         self.clamp_cursor();
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
+        let cmd = keystroke.modifiers.control || keystroke.modifiers.platform;
+        let shift = keystroke.modifiers.shift;
 
-        if (keystroke.modifiers.control || keystroke.modifiers.platform)
-            && key.eq_ignore_ascii_case("s")
-        {
-            self.save_active_file();
+        if cmd {
+            if key.eq_ignore_ascii_case("s") {
+                self.save_active_file();
+            } else if key.eq_ignore_ascii_case("a") {
+                self.sel_anchor = Some(0);
+                self.cursor_pos = self.source_text.len();
+            } else if key.eq_ignore_ascii_case("c") {
+                if let Some(text) = self.selected_text() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    self.status_text = "Copied selection".to_string();
+                }
+            } else if key.eq_ignore_ascii_case("x") {
+                if let Some(text) = self.selected_text() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    self.delete_selection();
+                    self.status_text = "Cut selection".to_string();
+                }
+            } else if key.eq_ignore_ascii_case("v") {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let normalized = text.replace("\r\n", "\n");
+                    self.insert_text(&normalized);
+                }
+            }
             return;
         }
 
-        if keystroke.modifiers.control || keystroke.modifiers.platform || keystroke.modifiers.alt {
+        if keystroke.modifiers.alt {
             return;
         }
 
         let (line_idx, col_chars, line_start, line_end) =
             Self::cursor_line_col(&self.source_text, self.cursor_pos);
 
+        let update_sel = |this: &mut Self, extending: bool| {
+            if extending {
+                if this.sel_anchor.is_none() {
+                    this.sel_anchor = Some(this.cursor_pos);
+                }
+            } else {
+                this.sel_anchor = None;
+            }
+        };
+
         match key {
             "enter" => self.insert_text("\n"),
             "space" => self.insert_text(" "),
             "tab" => self.insert_text("  "),
             "backspace" => {
-                if self.cursor_pos > 0 {
+                if !self.delete_selection() && self.cursor_pos > 0 {
                     let prev = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
                     self.source_text.drain(prev..self.cursor_pos);
                     self.cursor_pos = prev;
@@ -569,7 +803,7 @@ impl OpenLatexDesktop {
                 }
             }
             "delete" => {
-                if self.cursor_pos < self.source_text.len() {
+                if !self.delete_selection() && self.cursor_pos < self.source_text.len() {
                     let next = Self::next_char_boundary(&self.source_text, self.cursor_pos);
                     self.source_text.drain(self.cursor_pos..next);
                     self.dirty = true;
@@ -577,18 +811,22 @@ impl OpenLatexDesktop {
                 }
             }
             "left" => {
+                update_sel(self, shift);
                 self.cursor_pos = Self::prev_char_boundary(&self.source_text, self.cursor_pos);
                 self.ensure_cursor_visible();
             }
             "right" => {
+                update_sel(self, shift);
                 self.cursor_pos = Self::next_char_boundary(&self.source_text, self.cursor_pos);
                 self.ensure_cursor_visible();
             }
             "home" => {
+                update_sel(self, shift);
                 self.cursor_pos = line_start;
                 self.ensure_cursor_visible();
             }
             "end" => {
+                update_sel(self, shift);
                 let eff_end = if line_end > line_start
                     && self.source_text.as_bytes()[line_end - 1] == b'\r'
                 {
@@ -600,6 +838,7 @@ impl OpenLatexDesktop {
                 self.ensure_cursor_visible();
             }
             "up" => {
+                update_sel(self, shift);
                 if line_idx == 0 {
                     self.cursor_pos = 0;
                 } else {
@@ -617,6 +856,7 @@ impl OpenLatexDesktop {
                 self.ensure_cursor_visible();
             }
             "down" => {
+                update_sel(self, shift);
                 if line_end >= self.source_text.len() {
                     self.cursor_pos = self.source_text.len();
                 } else {
@@ -826,6 +1066,23 @@ impl OpenLatexDesktop {
                             })),
                     )
                     .child(
+                        Button::new("auto-compile-btn")
+                            .label(if self.auto_compile {
+                                "Auto: On"
+                            } else {
+                                "Auto: Off"
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.auto_compile = !this.auto_compile;
+                                this.status_text = if this.auto_compile {
+                                    "Auto-compile on save enabled".to_string()
+                                } else {
+                                    "Auto-compile on save disabled".to_string()
+                                };
+                                cx.notify();
+                            })),
+                    )
+                    .child(
                         Button::new("compile-btn")
                             .primary()
                             .label(if self.compiling {
@@ -918,6 +1175,7 @@ impl OpenLatexDesktop {
         let is_dirty = self.dirty;
         let is_focused = self.editor_focused;
         let cursor_pos = self.cursor_pos.min(self.source_text.len());
+        let sel_range = self.selection_range();
 
         // Collect all line byte ranges without truncation (preserving trailing empty lines)
         let mut line_ranges: Vec<(usize, usize, usize)> = Vec::new();
@@ -935,27 +1193,75 @@ impl OpenLatexDesktop {
         let total_lines = line_ranges.len();
         let scroll_start = self.editor_scroll_line.min(total_lines.saturating_sub(1));
 
-        let rendered_rows: Vec<(usize, bool, String, Option<(String, String)>)> = line_ranges
-            [scroll_start..]
+        // Precompute visible styled segments: (line_num, is_active, line_start, line_end, segments)
+        // Each segment: (abs_start, text, fg_color, selected, caret_split_opt)
+        #[allow(clippy::type_complexity)]
+        let rendered_rows: Vec<(
+            usize,
+            bool,
+            usize,
+            usize,
+            Vec<(usize, String, u32, bool, Option<(String, String)>)>,
+        )> = line_ranges[scroll_start..]
             .iter()
             .map(|&(idx, ls, le)| {
                 let raw = &self.source_text[ls..le];
                 let display = raw.strip_suffix('\r').unwrap_or(raw);
+                let eff_le = ls + display.len();
                 let has_cursor = is_focused && cursor_pos >= ls && cursor_pos <= le;
-                if has_cursor {
-                    let mut split = (cursor_pos - ls).min(display.len());
-                    while split > 0 && !display.is_char_boundary(split) {
-                        split -= 1;
-                    }
-                    (
-                        idx + 1,
-                        true,
-                        String::new(),
-                        Some((display[..split].to_string(), display[split..].to_string())),
-                    )
+                let clamped_cursor = cursor_pos.min(eff_le);
+                let mut segs: Vec<(usize, String, u32, bool, Option<(String, String)>)> =
+                    Vec::new();
+
+                if display.is_empty() {
+                    let caret = if has_cursor {
+                        Some((String::new(), String::new()))
+                    } else {
+                        None
+                    };
+                    segs.push((ls, " ".to_string(), TEXT_PRIMARY, false, caret));
                 } else {
-                    (idx + 1, false, display.to_string(), None)
+                    for (ts, te, color) in tokenize_latex_line(display) {
+                        let abs_s = ls + ts;
+                        let abs_e = ls + te;
+                        // Split token at selection boundaries so selection highlight is exact
+                        let mut splits = vec![abs_s, abs_e];
+                        if let Some((ss, se)) = sel_range {
+                            if ss > abs_s && ss < abs_e {
+                                splits.push(ss);
+                            }
+                            if se > abs_s && se < abs_e {
+                                splits.push(se);
+                            }
+                        }
+                        splits.sort_unstable();
+                        splits.dedup();
+                        for pair in splits.windows(2) {
+                            let s0 = pair[0];
+                            let s1 = pair[1];
+                            let selected = sel_range
+                                .map(|(ss, se)| s0 >= ss && s1 <= se)
+                                .unwrap_or(false);
+                            let rel0 = s0 - ls;
+                            let rel1 = s1 - ls;
+                            let slice = &display[rel0..rel1];
+                            let has_caret = has_cursor
+                                && clamped_cursor >= s0
+                                && (clamped_cursor < s1 || (clamped_cursor == s1 && s1 == eff_le));
+                            let caret_parts = if has_caret {
+                                let mut sp = (clamped_cursor - s0).min(slice.len());
+                                while sp > 0 && !slice.is_char_boundary(sp) {
+                                    sp -= 1;
+                                }
+                                Some((slice[..sp].to_string(), slice[sp..].to_string()))
+                            } else {
+                                None
+                            };
+                            segs.push((s0, slice.to_string(), color, selected, caret_parts));
+                        }
+                    }
                 }
+                (idx + 1, has_cursor, ls, eff_le, segs)
             })
             .collect();
 
@@ -1057,45 +1363,83 @@ impl OpenLatexDesktop {
                     }))
                     .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                         this.editor_focused = true;
-                        this.handle_editor_key(ev);
+                        this.handle_editor_key(ev, cx);
                         cx.notify();
                     }))
                     .children(rendered_rows.into_iter().map(
-                        |(ln, is_active, text, caret_parts)| {
-                            let content = if let Some((before, after)) = caret_parts {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .whitespace_nowrap()
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .child(before)
-                                    .child(div().w(px(2.0)).h(px(14.0)).bg(rgb(ACCENT)))
-                                    .child(after)
-                                    .into_any_element()
-                            } else {
-                                div()
-                                    .whitespace_nowrap()
-                                    .text_color(rgb(TEXT_PRIMARY))
-                                    .child(if text.is_empty() {
-                                        " ".to_string()
-                                    } else {
-                                        text
-                                    })
-                                    .into_any_element()
-                            };
+                        |(ln, is_active, _ls, eff_le, segs)| {
+                            let row_bg = if is_active { BG_CHROME } else { BG_CANVAS };
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_3()
                                 .text_xs()
-                                .bg(rgb(if is_active { BG_CHROME } else { BG_CANVAS }))
+                                .bg(rgb(row_bg))
                                 .child(
                                     div()
                                         .w(px(30.0))
                                         .text_color(rgb(if is_active { ACCENT } else { TEXT_DIM }))
                                         .child(format!("{ln:>3}")),
                                 )
-                                .child(content)
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .items_center()
+                                        .whitespace_nowrap()
+                                        .children(segs.into_iter().enumerate().map(
+                                            |(si, (abs_s, text, fg, selected, caret_parts))| {
+                                                let seg_bg = if selected { SEL_BG } else { row_bg };
+                                                let base = div()
+                                                    .id(("ed-tok", ln * 1000 + si))
+                                                    .flex()
+                                                    .items_center()
+                                                    .whitespace_nowrap()
+                                                    .text_color(rgb(fg))
+                                                    .bg(rgb(seg_bg))
+                                                    .on_click(cx.listener(
+                                                        move |this, _, window, cx| {
+                                                            this.editor_focused = true;
+                                                            this.cursor_pos = abs_s;
+                                                            this.sel_anchor = None;
+                                                            this.clamp_cursor();
+                                                            this.editor_focus.focus(window, cx);
+                                                            cx.notify();
+                                                        },
+                                                    ));
+                                                if let Some((before, after)) = caret_parts {
+                                                    base.child(before)
+                                                        .child(
+                                                            div()
+                                                                .w(px(2.0))
+                                                                .h(px(14.0))
+                                                                .bg(rgb(ACCENT)),
+                                                        )
+                                                        .child(after)
+                                                        .into_any_element()
+                                                } else {
+                                                    base.child(text).into_any_element()
+                                                }
+                                            },
+                                        ))
+                                        .child(
+                                            div()
+                                                .id(("editor-row-eol", ln))
+                                                .flex_1()
+                                                .min_w(px(12.0))
+                                                .h(px(16.0))
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
+                                                        this.editor_focused = true;
+                                                        this.cursor_pos = eff_le;
+                                                        this.sel_anchor = None;
+                                                        this.clamp_cursor();
+                                                        this.editor_focus.focus(window, cx);
+                                                        cx.notify();
+                                                    },
+                                                )),
+                                        ),
+                                )
                         },
                     )),
             )
@@ -1104,6 +1448,7 @@ impl OpenLatexDesktop {
     fn render_proof_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let pdf = project::output_pdf_path(&self.root, &self.main_tex);
         let pdf_exists = pdf.exists();
+        let has_synctex = synctex::find_synctex_file(&pdf).is_some();
         let compile_badge = match &self.last_compile {
             Some(c) if c.ok => format!("{} ms", c.duration_ms),
             Some(_) => "Error".to_string(),
@@ -1152,7 +1497,22 @@ impl OpenLatexDesktop {
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(if pdf_exists { OK_GREEN } else { ERR_RED }))
                                     .child(compile_badge),
-                            ),
+                            )
+                            .child(if has_synctex {
+                                div()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_full()
+                                    .bg(rgb(ACCENT_SOFT))
+                                    .border_1()
+                                    .border_color(rgb(ACCENT))
+                                    .text_xs()
+                                    .text_color(rgb(ACCENT))
+                                    .child("SyncTeX")
+                                    .into_any_element()
+                            } else {
+                                div().into_any_element()
+                            }),
                     )
                     .child(
                         div()
@@ -1221,13 +1581,39 @@ impl OpenLatexDesktop {
                     .border_1()
                     .border_color(rgb(BORDER))
                     .child(if let Some(path) = preview_path {
+                        let strips = 32usize;
                         div()
+                            .relative()
                             .size_full()
                             .flex()
                             .items_center()
                             .justify_center()
                             .p_2()
                             .child(img(path).size_full())
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .right_0()
+                                    .bottom_0()
+                                    .flex()
+                                    .flex_col()
+                                    .children((0..strips).map(|i| {
+                                        let y_ratio = (i as f64 + 0.5) / (strips as f64);
+                                        div()
+                                            .id(("synctex-strip", i))
+                                            .flex_1()
+                                            .w_full()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                if this.synctex_click_at(y_ratio) {
+                                                    this.editor_focus.focus(window, cx);
+                                                }
+                                                cx.notify();
+                                            }))
+                                    })),
+                            )
                     } else if let Some(err) = &self.pdf_error {
                         div()
                             .p_4()
