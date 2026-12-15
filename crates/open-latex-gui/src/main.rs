@@ -225,7 +225,7 @@ impl OpenLatexDesktop {
         self.git_history = snapshots::git_history(&self.root);
     }
 
-    pub(super) fn send_error_to_agent(
+    pub(crate) fn send_error_to_agent(
         &mut self,
         formatted: String,
         file: Option<String>,
@@ -267,7 +267,7 @@ impl OpenLatexDesktop {
         }
     }
 
-    pub(super) fn revert_latest_snapshot(&mut self) {
+    pub(crate) fn revert_latest_snapshot(&mut self) {
         let Some(latest_id) = self.snapshots.first().map(|s| s.id.clone()) else {
             self.status_text = "No snapshots available to revert".to_string();
             return;
