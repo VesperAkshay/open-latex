@@ -13,7 +13,7 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::{
     AppContext as _, Context, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, ScrollDelta, ScrollWheelEvent, SharedString,
+    KeyDownEvent, ParentElement as _, Render, ScrollDelta, ScrollEvent, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowOptions, div, img,
     px, rgb, size,
 };
@@ -1059,7 +1059,7 @@ impl OpenLatexDesktop {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.terminal_focus.focus(window, cx);
                         }))
-                        .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
+                        .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                             if let Some(t) = &this.terminal {
                                 let lines = match ev.delta {
                                     ScrollDelta::Lines(p) => p.y.round() as i32,
@@ -1253,9 +1253,13 @@ fn main() {
                 size(px(1360.0), px(860.0)),
                 cx,
             ));
+            let mut titlebar = TitleBar::title_bar_options();
+            titlebar.title = Some(SharedString::from("Open-LaTeX — Local LaTeX Studio"));
             let options = WindowOptions {
                 window_bounds: Some(bounds),
-                ..TitleBar::window_options()
+                titlebar: Some(titlebar),
+                app_owns_titlebar_drag: true,
+                ..Default::default()
             };
             let proj_root = root.clone();
             gpui_kit::open_window(options, cx, move |window, cx| {
