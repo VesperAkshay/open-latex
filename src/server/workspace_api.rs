@@ -93,6 +93,9 @@ pub(super) async fn api_open_project(
         guard._watcher = watcher;
     }
     *state.last_compile.lock().await = None;
+    state
+        .workspace
+        .switch_project(new_root.clone(), new_main.clone());
 
     let _ = state.tx.send(
         json!({ "type": "project_switched", "root": new_root.display().to_string() }).to_string(),

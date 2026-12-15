@@ -19,6 +19,7 @@ use clone_api::*;
 use files_api::*;
 use workspace_api::*;
 
+use crate::engine::{WorkspaceEngine, WorkspaceEvent};
 use crate::{compiler, project, recent};
 
 pub(super) struct ActiveProject {
@@ -30,6 +31,7 @@ pub(super) struct ActiveProject {
 #[derive(Clone)]
 pub(super) struct AppState {
     active: Arc<std::sync::RwLock<ActiveProject>>,
+    pub(super) workspace: WorkspaceEngine,
     engine: String,
     last_compile: Arc<Mutex<Option<compiler::CompileResult>>>,
     compile_lock: Arc<Mutex<()>>,
@@ -90,6 +92,10 @@ pub(super) fn spawn_project_watcher(
             if !relevant.is_empty() {
                 let st = state.clone();
                 rt_handle.spawn(async move {
+                    for path in &relevant {
+                        st.workspace
+                            .emit(WorkspaceEvent::FileChanged { path: path.clone() });
+                    }
                     let payload = json!({
                         "type": "file_changed",
                         "files": relevant,
@@ -117,12 +123,14 @@ pub async fn run_server(
     let main_tex = project::find_main_tex(&root);
     let (tx, _rx) = broadcast::channel::<String>(64);
 
+    let workspace = WorkspaceEngine::new(root.clone(), main_tex.clone());
     let state = AppState {
         active: Arc::new(std::sync::RwLock::new(ActiveProject {
             root: root.clone(),
             main_tex,
             _watcher: None,
         })),
+        workspace,
         engine: engine.to_string(),
         last_compile: Arc::new(Mutex::new(None)),
         compile_lock: Arc::new(Mutex::new(())),
@@ -265,6 +273,9 @@ pub(super) async fn trigger_compile(state: AppState) -> compiler::CompileResult 
     let root = state.root().clone();
     let main_tex = state.main_tex().clone();
     let engine = state.engine.clone();
+    state.workspace.emit(WorkspaceEvent::CompileStarted {
+        main_tex: main_tex.clone(),
+    });
 
     let result = tokio::task::spawn_blocking(move || {
         compiler::compile_project(&root, Some(&main_tex), &engine)
@@ -290,6 +301,23 @@ pub(super) async fn trigger_compile(state: AppState) -> compiler::CompileResult 
         let mut last = state.last_compile.lock().await;
         *last = Some(result.clone());
     }
+
+    let error_count = result
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == "error")
+        .count();
+    let warning_count = result
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == "warning")
+        .count();
+    state.workspace.emit(WorkspaceEvent::CompileFinished {
+        success: result.ok,
+        duration_ms: result.duration_ms as u64,
+        error_count,
+        warning_count,
+    });
 
     let _ = state.tx.send(
         json!({
