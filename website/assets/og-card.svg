@@ -7,7 +7,7 @@
     <path d="M0 -68 L52 38 L22 38 L22 68 L-22 68 L-22 38 L-52 38 Z" fill="#6C8CFF"/>
     <circle cx="0" cy="8" r="12" fill="#FEEF32"/>
     <rect x="-4" y="-68" width="8" height="66" fill="#111319"/>
-    <text x="0" y="156" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="800" fill="#000">v0.4.0 RELEASE</text>
+    <text x="0" y="156" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="800" fill="#000">v0.5.0 RELEASE</text>
   </g>
   <text x="72" y="220" font-family="system-ui, -apple-system, sans-serif" font-size="112" font-weight="900" letter-spacing="-4" fill="#FF4E8E" stroke="#000" stroke-width="6" paint-order="stroke fill">OPEN-LATEX</text>
   <text x="76" y="294" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#FFFFFF">Pure-Rust LaTeX Studio &amp; Agent IDE</text>
