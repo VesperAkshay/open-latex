@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" width="1120" height="420" role="img" aria-label="Open-LaTeX Animated System Architecture">
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#252933"/>
+    </pattern>
+    <style>
+      .flow {
+        stroke-dasharray: 7 7;
+        animation: dash 1.6s linear infinite;
+      }
+      .flow-slow {
+        stroke-dasharray: 5 9;
+        animation: dash 2.4s linear infinite;
+      }
+      @keyframes dash {
+        to { stroke-dashoffset: -28; }
+      }
+      .pulse {
+        animation: pulse 2.2s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+      }
+      .label { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; }
+    </style>
+    <marker id="arrow-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#E85D3F"/>
+    </marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#636B7A"/>
+    </marker>
+  </defs>
+
+  <rect width="1120" height="420" rx="16" fill="#0E0F12"/>
+  <rect width="1120" height="420" rx="16" fill="url(#dots)"/>
+  <rect x="0.75" y="0.75" width="1118.5" height="418.5" rx="15.25" fill="none" stroke="#252933" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="mono" font-size="11" font-weight="600" fill="#E85D3F" letter-spacing="1.4">SYSTEM ARCHITECTURE · UNIFIED EVENT BUS</text>
+  <text x="36" y="68" class="label" font-size="22" font-weight="700" fill="#ECEEF2">One Rust Core. Three Surfaces. Single Token Source.</text>
+
+  <!-- Column 1: Surfaces -->
+  <text x="36" y="108" class="mono" font-size="10.5" fill="#636B7A" letter-spacing="1">SURFACES</text>
+
+  <g transform="translate(36, 120)">
+    <rect width="260" height="62" rx="10" fill="#14161B" stroke="#343A48"/>
+    <circle cx="20" cy="31" r="5" fill="#E85D3F" class="pulse"/>
+    <text x="36" y="28" class="label" font-size="14" font-weight="700" fill="#ECEEF2">open-latex-gui</text>
+    <text x="36" y="46" class="mono" font-size="10.5" fill="#9CA3B2">GPUI · hayro PDF · Alacritty</text>
+  </g>
+
+  <g transform="translate(36, 198)">
+    <rect width="260" height="62" rx="10" fill="#14161B" stroke="#343A48"/>
+    <circle cx="20" cy="31" r="5" fill="#2EC486" class="pulse"/>
+    <text x="36" y="28" class="label" font-size="14" font-weight="700" fill="#ECEEF2">Web Studio (Offline)</text>
+    <text x="36" y="46" class="mono" font-size="10.5" fill="#9CA3B2">Axum · PDF.js · KaTeX · xterm.js</text>
+  </g>
+
+  <g transform="translate(36, 276)">
+    <rect width="260" height="62" rx="10" fill="#14161B" stroke="#343A48"/>
+    <circle cx="20" cy="31" r="5" fill="#E5A93B" class="pulse"/>
+    <text x="36" y="28" class="label" font-size="14" font-weight="700" fill="#ECEEF2">CLI &amp; MCP Server</text>
+    <text x="36" y="46" class="mono" font-size="10.5" fill="#9CA3B2">10 stdio tools · Claude · Cursor</text>
+  </g>
+
+  <!-- Animated connectors: Surfaces -> WorkspaceEngine -->
+  <path d="M 296 151 C 348 151, 348 212, 404 212" fill="none" stroke="#E85D3F" stroke-width="2" class="flow" marker-end="url(#arrow-v)"/>
+  <path d="M 296 229 L 404 229" fill="none" stroke="#E85D3F" stroke-width="2" class="flow" marker-end="url(#arrow-v)"/>
+  <path d="M 296 307 C 348 307, 348 246, 404 246" fill="none" stroke="#E85D3F" stroke-width="2" class="flow" marker-end="url(#arrow-v)"/>
+
+  <!-- Column 2: WorkspaceEngine -->
+  <text x="410" y="108" class="mono" font-size="10.5" fill="#636B7A" letter-spacing="1">SHARED ENGINE</text>
+  <g transform="translate(410, 128)">
+    <rect width="290" height="202" rx="14" fill="#1B1E25" stroke="#E85D3F" stroke-width="1.8"/>
+    <rect x="16" y="16" width="258" height="30" rx="6" fill="#2E1B18"/>
+    <text x="28" y="36" class="mono" font-size="12" font-weight="600" fill="#E85D3F">WorkspaceEngine (src/engine.rs)</text>
+    <text x="20" y="72" class="mono" font-size="11" fill="#ECEEF2">tokio::sync::broadcast&lt;Event&gt;</text>
+    <g transform="translate(20, 88)" class="mono" font-size="10.5" fill="#9CA3B2">
+      <text y="14">• FileChanged { path }</text>
+      <text y="34">• CompileStarted { main_tex }</text>
+      <text y="54">• CompileFinished { ok, ms, diag }</text>
+      <text y="74">• SnapshotCreated { id, message }</text>
+      <text y="94">• ProjectSwitched { root, main }</text>
+    </g>
+  </g>
+
+  <!-- Animated connectors: WorkspaceEngine -> Core Subsystems -->
+  <path d="M 700 185 C 756 185, 756 146, 810 146" fill="none" stroke="#636B7A" stroke-width="1.8" class="flow-slow" marker-end="url(#arrow-g)"/>
+  <path d="M 700 215 L 810 215" fill="none" stroke="#636B7A" stroke-width="1.8" class="flow-slow" marker-end="url(#arrow-g)"/>
+  <path d="M 700 245 C 756 245, 756 284, 810 284" fill="none" stroke="#636B7A" stroke-width="1.8" class="flow-slow" marker-end="url(#arrow-g)"/>
+
+  <!-- Column 3: Core Engines -->
+  <text x="816" y="108" class="mono" font-size="10.5" fill="#636B7A" letter-spacing="1">CORE MODULES</text>
+
+  <g transform="translate(816, 120)">
+    <rect width="268" height="54" rx="10" fill="#14161B" stroke="#252933"/>
+    <text x="16" y="24" class="label" font-size="13.5" font-weight="700" fill="#ECEEF2">Compiler &amp; SyncTeX</text>
+    <text x="16" y="42" class="mono" font-size="10.5" fill="#9CA3B2">Tectonic / TeX · flate2 .synctex.gz</text>
+  </g>
+
+  <g transform="translate(816, 188)">
+    <rect width="268" height="54" rx="10" fill="#14161B" stroke="#252933"/>
+    <text x="16" y="24" class="label" font-size="13.5" font-weight="700" fill="#ECEEF2">Snapshots &amp; Git History</text>
+    <text x="16" y="42" class="mono" font-size="10.5" fill="#9CA3B2">LCS diff · rollback · recent.json</text>
+  </g>
+
+  <g transform="translate(816, 256)">
+    <rect width="268" height="54" rx="10" fill="#14161B" stroke="#252933"/>
+    <text x="16" y="24" class="label" font-size="13.5" font-weight="700" fill="#ECEEF2">PDF Clone &amp; BMP Diff</text>
+    <text x="16" y="42" class="mono" font-size="10.5" fill="#9CA3B2">Side-by-side · pixel score · AI CLI</text>
+  </g>
+
+  <!-- Bottom bar: Single Design Token Source -->
+  <g transform="translate(36, 358)">
+    <rect width="1048" height="40" rx="8" fill="#14161B" stroke="#252933"/>
+    <text x="18" y="25" class="mono" font-size="11.5" fill="#E85D3F" font-weight="600">design/tokens.json</text>
+    <text x="168" y="25" class="mono" font-size="11.5" fill="#636B7A">→  generate.py  →</text>
+    <text x="312" y="25" class="mono" font-size="11.5" fill="#ECEEF2">web/tokens.css</text>
+    <text x="444" y="25" class="mono" font-size="11.5" fill="#636B7A">·</text>
+    <text x="462" y="25" class="mono" font-size="11.5" fill="#ECEEF2">website/tokens.css</text>
+    <text x="626" y="25" class="mono" font-size="11.5" fill="#636B7A">·</text>
+    <text x="644" y="25" class="mono" font-size="11.5" fill="#ECEEF2">crates/open-latex-gui/src/theme.rs</text>
+    <text x="942" y="25" class="mono" font-size="10.5" fill="#2EC486">● zero drift</text>
+  </g>
+</svg>

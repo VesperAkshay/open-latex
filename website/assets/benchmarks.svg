@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340" role="img" aria-label="Open-LaTeX Animated Benchmarks Chart">
+  <defs>
+    <style>
+      .label { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; }
+      .bar1 { transform-origin: 290px 0; animation: grow 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      .bar2 { transform-origin: 290px 0; animation: grow 1.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      .bar3 { transform-origin: 290px 0; animation: grow 1.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      .bar4 { transform-origin: 290px 0; animation: grow 1.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      .bar5 { transform-origin: 290px 0; animation: grow 1.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      @keyframes grow {
+        from { transform: scaleX(0); opacity: 0.3; }
+        to { transform: scaleX(1); opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1120" height="340" rx="16" fill="#0E0F12"/>
+  <rect x="0.75" y="0.75" width="1118.5" height="338.5" rx="15.25" fill="none" stroke="#252933" stroke-width="1.5"/>
+
+  <text x="36" y="42" class="mono" font-size="11" font-weight="600" fill="#E85D3F" letter-spacing="1.4">BENCHMARKS · REPRESENTATIVE LOCAL TIMINGS (LOWER IS BETTER)</text>
+  <text x="36" y="68" class="label" font-size="22" font-weight="700" fill="#ECEEF2">Warm Builds &amp; Pure-Rust Engine Operations</text>
+
+  <!-- Vertical grid lines (0 -> 2500ms scale over 660px) -->
+  <g stroke="#1E222B" stroke-width="1">
+    <line x1="290" y1="96" x2="290" y2="288"/>
+    <line x1="422" y1="96" x2="422" y2="288"/>
+    <line x1="554" y1="96" x2="554" y2="288"/>
+    <line x1="686" y1="96" x2="686" y2="288"/>
+    <line x1="818" y1="96" x2="818" y2="288"/>
+    <line x1="950" y1="96" x2="950" y2="288"/>
+  </g>
+  <g class="mono" font-size="10.5" fill="#636B7A" text-anchor="middle">
+    <text x="290" y="308">0 ms</text>
+    <text x="422" y="308">500 ms</text>
+    <text x="554" y="308">1000 ms</text>
+    <text x="686" y="308">1500 ms</text>
+    <text x="818" y="308">2000 ms</text>
+    <text x="950" y="308">2500 ms</text>
+  </g>
+
+  <!-- Row 1: 3-page paper cold vs warm -->
+  <text x="36" y="121" class="label" font-size="13.5" font-weight="600" fill="#ECEEF2">Multi-page paper (3 pp., cold)</text>
+  <rect x="290" y="106" width="639" height="22" rx="5" fill="#252933" class="bar1"/>
+  <text x="942" y="121" class="mono" font-size="12" fill="#9CA3B2">2,420 ms</text>
+
+  <!-- Row 2: 3-page paper warm -->
+  <text x="36" y="159" class="label" font-size="13.5" font-weight="600" fill="#ECEEF2">Multi-page paper (3 pp., warm)</text>
+  <rect x="290" y="144" width="169" height="22" rx="5" fill="#E85D3F" class="bar2"/>
+  <text x="472" y="159" class="mono" font-size="12" fill="#E85D3F" font-weight="600">640 ms</text>
+
+  <!-- Row 3: Single-page resume warm -->
+  <text x="36" y="197" class="label" font-size="13.5" font-weight="600" fill="#ECEEF2">Single-page resume (warm)</text>
+  <rect x="290" y="182" width="127" height="22" rx="5" fill="#E85D3F" class="bar3"/>
+  <text x="430" y="197" class="mono" font-size="12" fill="#E85D3F" font-weight="600">480 ms</text>
+
+  <!-- Row 4: hayro PDF rasterize -->
+  <text x="36" y="235" class="label" font-size="13.5" font-weight="600" fill="#ECEEF2">hayro PDF page rasterize (1.5×)</text>
+  <rect x="290" y="220" width="14" height="22" rx="5" fill="#2EC486" class="bar4"/>
+  <text x="316" y="235" class="mono" font-size="12" fill="#2EC486" font-weight="600">22 ms</text>
+
+  <!-- Row 5: SyncTeX + Snapshot LCS diff -->
+  <text x="36" y="273" class="label" font-size="13.5" font-weight="600" fill="#ECEEF2">Native SyncTeX / LCS Diff</text>
+  <rect x="290" y="258" width="8" height="22" rx="4" fill="#2EC486" class="bar5"/>
+  <text x="310" y="273" class="mono" font-size="12" fill="#2EC486" font-weight="600">3–4 ms</text>
+
+  <text x="950" y="42" class="mono" font-size="10.5" fill="#636B7A" text-anchor="end">Tectonic ~20 MB · 0 GB TeX Live</text>
+</svg>
