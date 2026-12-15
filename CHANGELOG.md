@@ -2,6 +2,15 @@
 
 All notable changes to **Open-LaTeX** are documented in this file.
 
+## [0.7.0] — 2026-12-15
+### Added
+- **Pure-Rust BibTeX Parser (`src/bibtex.rs`):** `parse_bib`, `extract_citations`, and `find_undefined_citations` with unit tests.
+- **Optional Typst Engine (`src/compiler.rs`):** Auto-dispatches `.typ` entry files to `typst compile` with structured diagnostics.
+- **Desktop Editor UX (`open-latex-gui`):** Undo/Redo (`Ctrl/Cmd+Z/Y/Shift+Z`), inline Find bar (`Ctrl/Cmd+F`), and `Ctrl/Cmd+K` Command Palette.
+- **Self-Healing Agent Loop:** `Fix` / `Fix Latest` buttons in Problems tab sending error + ±10 lines of context straight to the active embedded terminal (or clipboard).
+- **One-Click Snapshot Rollback:** Scrollable Snapshots tab with `Revert Latest` button.
+- **Complete Docs & Website Polish:** Added `website/docs.html`, full feature-matrix `README.md`, updated `website/assets/architecture.svg`, `benchmarks.svg`, `og-card.svg`, and cache-busted tab favicon.
+
 ## [0.6.0] — 2026-12-15
 ### Added
 - **Unified Brand & Design Token System:** Single source of truth in `design/tokens.json` + `design/generate.py` emitting `web/tokens.css`, `website/tokens.css`, and `crates/open-latex-gui/src/theme.rs` (**Obsidian Ink** dark, **Vellum** warm paper light, **Vermilion Ink** `#E85D3F`).

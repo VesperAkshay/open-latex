@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Open-LaTeX v0.6.0 — Pure-Rust LaTeX Studio">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Open-LaTeX v0.7.0 — Pure-Rust LaTeX Studio">
   <defs>
     <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
       <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#252933" stroke-width="1"/>
@@ -18,7 +18,7 @@
   <g transform="translate(88, 128)">
     <rect width="232" height="38" rx="19" fill="#1B1E25" stroke="#252933" stroke-width="1.5"/>
     <circle cx="22" cy="19" r="5" fill="#2EC486"/>
-    <text x="38" y="24" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="14" font-weight="600" fill="#ECEEF2">v0.6.0 · PURE RUST</text>
+    <text x="38" y="24" font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="14" font-weight="600" fill="#ECEEF2">v0.7.0 · PURE RUST</text>
 
     <text y="138" font-family="'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif" font-size="82" font-weight="800" fill="#ECEEF2" letter-spacing="-3">Write LaTeX at</text>
     <text y="226" font-family="'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif" font-size="82" font-weight="800" fill="#E85D3F" letter-spacing="-3">Rust speed.</text>
