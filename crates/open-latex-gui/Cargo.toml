@@ -10,11 +10,10 @@ name = "open-latex-gui"
 path = "src/main.rs"
 
 [dependencies]
+alacritty_terminal = "0.26.0"
 gpui-kit = "1.0.0"
 hayro = "0.10.0"
 open-latex = { path = "../.." }
-portable-pty = "0.8"
-vt100 = "0.18"
 
 [target.'cfg(windows)'.build-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "ico", "png"] }

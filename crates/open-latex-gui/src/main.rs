@@ -1,11 +1,10 @@
 mod terminal_view;
 
 use std::fs;
-use std::io::{Read, Write};
-use std::num::NonZeroU16;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use gpui_kit::TaskExt as _;
@@ -14,20 +13,21 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::{
     AppContext as _, Context, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, WindowBounds, WindowOptions, div, img, px, rgb, size,
+    KeyDownEvent, ParentElement as _, Render, ScrollDelta, ScrollWheelEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowOptions, div, img,
+    px, rgb, size,
 };
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, render as hayro_render};
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 use open_latex::compiler::{self, CompileResult};
 use open_latex::mcp_install::{self, AgentInfo};
 use open_latex::project::{self, FileEntry};
 use open_latex::recent;
 use open_latex::snapshots::{self, GitHistory, SnapshotMeta};
+use terminal_view::AlacrittySession;
 
 const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app-icon.jpg");
 
@@ -76,14 +76,11 @@ struct OpenLatexDesktop {
     pdf_preview_png: Option<PathBuf>,
     pdf_render_gen: u64,
     pdf_error: Option<String>,
-    // Embedded CLI coding agent / PTY terminal
+    // Embedded Alacritty terminal (same engine as Zed & Alacritty)
     agents: Vec<AgentInfo>,
     selected_agent: String,
-    agent_running: bool,
     agent_status: String,
-    agent_writer: Option<Arc<Mutex<Box<dyn Write + Send>>>>,
-    agent_child: Option<Arc<Mutex<Box<dyn portable_pty::Child + Send + Sync>>>>,
-    agent_screen: Arc<Mutex<vt100::Parser>>,
+    terminal: Option<AlacrittySession>,
     agent_dirty: Arc<AtomicBool>,
     terminal_focus: FocusHandle,
 }
@@ -179,15 +176,8 @@ impl OpenLatexDesktop {
             pdf_error: None,
             agents,
             selected_agent,
-            agent_running: false,
-            agent_status: "Stopped · Click Start to launch agent or shell".to_string(),
-            agent_writer: None,
-            agent_child: None,
-            agent_screen: Arc::new(Mutex::new(vt100::Parser::new(
-                NonZeroU16::new(30).unwrap(),
-                NonZeroU16::new(120).unwrap(),
-                1000,
-            ))),
+            agent_status: "Stopped · Click Start Terminal to launch inside app".to_string(),
+            terminal: None,
             agent_dirty: dirty_flag,
             terminal_focus,
         };
@@ -241,98 +231,34 @@ impl OpenLatexDesktop {
 
     fn start_agent(&mut self) {
         self.stop_agent();
-        let pty_system = native_pty_system();
-        let pair = match pty_system.openpty(PtySize {
-            rows: 30,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        }) {
-            Ok(p) => p,
-            Err(e) => {
-                self.agent_status = format!("PTY error: {e}");
-                return;
-            }
-        };
-
-        let mut cmd = if self.selected_agent == "shell" {
-            #[cfg(windows)]
-            {
-                CommandBuilder::new("powershell.exe")
-            }
-            #[cfg(not(windows))]
-            {
-                CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string()))
-            }
+        let program = if self.selected_agent == "shell" {
+            None
         } else {
-            let bin = self
-                .agents
-                .iter()
-                .find(|a| a.id == self.selected_agent)
-                .map(|a| a.path.clone())
-                .unwrap_or_else(|| self.selected_agent.clone());
-            CommandBuilder::new(bin)
+            Some(
+                self.agents
+                    .iter()
+                    .find(|a| a.id == self.selected_agent)
+                    .map(|a| a.path.clone())
+                    .unwrap_or_else(|| self.selected_agent.clone()),
+            )
         };
-        cmd.cwd(&self.root);
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-
-        let child = match pair.slave.spawn_command(cmd) {
-            Ok(c) => c,
+        match AlacrittySession::spawn(program, &self.root, 120, 20, self.agent_dirty.clone()) {
+            Ok(session) => {
+                self.terminal = Some(session);
+                self.agent_status = format!(
+                    "Running: {} (Alacritty ConPTY · click & type directly)",
+                    self.selected_agent
+                );
+            }
             Err(e) => {
-                self.agent_status = format!("Failed to spawn '{}': {e}", self.selected_agent);
-                return;
+                self.agent_status = format!("Failed to start '{}': {e}", self.selected_agent);
             }
-        };
-        drop(pair.slave);
-
-        let mut reader = match pair.master.try_clone_reader() {
-            Ok(r) => r,
-            Err(e) => {
-                self.agent_status = format!("PTY reader error: {e}");
-                return;
-            }
-        };
-        let writer = match pair.master.take_writer() {
-            Ok(w) => w,
-            Err(e) => {
-                self.agent_status = format!("PTY writer error: {e}");
-                return;
-            }
-        };
-
-        let screen = Arc::new(Mutex::new(vt100::Parser::new(
-            NonZeroU16::new(30).unwrap(),
-            NonZeroU16::new(120).unwrap(),
-            1000,
-        )));
-        let dirty = self.agent_dirty.clone();
-        self.agent_screen = screen.clone();
-        self.agent_writer = Some(Arc::new(Mutex::new(writer)));
-        self.agent_child = Some(Arc::new(Mutex::new(child)));
-        self.agent_running = true;
-        self.agent_status = format!("Running: {} (click terminal & type directly)", self.selected_agent);
-
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                if let Ok(mut parser) = screen.lock() {
-                    parser.process(&buf[..n]);
-                }
-                dirty.store(true, Ordering::SeqCst);
-            }
-        });
+        }
     }
 
     fn write_pty_bytes(&self, bytes: &[u8]) {
-        if let Some(writer) = &self.agent_writer {
-            if let Ok(mut w) = writer.lock() {
-                let _ = w.write_all(bytes);
-                let _ = w.flush();
-            }
+        if let Some(session) = &self.terminal {
+            session.write_bytes(bytes.to_vec());
         }
     }
 
@@ -359,6 +285,8 @@ impl OpenLatexDesktop {
             "home" => Some(b"\x1b[H"),
             "end" => Some(b"\x1b[F"),
             "delete" => Some(b"\x1b[3~"),
+            "pageup" => Some(b"\x1b[5~"),
+            "pagedown" => Some(b"\x1b[6~"),
             "space" => Some(b" "),
             _ => None,
         };
@@ -372,13 +300,9 @@ impl OpenLatexDesktop {
     }
 
     fn stop_agent(&mut self) {
-        if let Some(child) = self.agent_child.take() {
-            if let Ok(mut c) = child.lock() {
-                let _ = c.kill();
-            }
+        if let Some(session) = self.terminal.take() {
+            session.shutdown();
         }
-        self.agent_writer = None;
-        self.agent_running = false;
         self.agent_status = "Stopped".to_string();
     }
 
@@ -1001,6 +925,12 @@ impl OpenLatexDesktop {
             BottomTab::Agent => String::new(),
         };
 
+        let term_running = self
+            .terminal
+            .as_ref()
+            .map(|t| !t.exited.load(Ordering::SeqCst))
+            .unwrap_or(false);
+
         let tabs = [
             (BottomTab::Diagnostics, format!("Problems ({diag_count})")),
             (
@@ -1010,10 +940,10 @@ impl OpenLatexDesktop {
             (BottomTab::Git, "Git".to_string()),
             (
                 BottomTab::Agent,
-                if self.agent_running {
-                    "Agent ●".to_string()
+                if term_running {
+                    "Terminal ●".to_string()
                 } else {
-                    "Agent".to_string()
+                    "Terminal".to_string()
                 },
             ),
         ];
@@ -1026,9 +956,9 @@ impl OpenLatexDesktop {
                 .collect();
             choices.push(("shell".to_string(), "Shell".to_string()));
             let styled_rows = self
-                .agent_screen
-                .lock()
-                .map(|p| terminal_view::snapshot_rows(p.screen(), self.agent_running))
+                .terminal
+                .as_ref()
+                .map(|t| t.snapshot_rows(term_running))
                 .unwrap_or_default();
             let term_focus = self.terminal_focus.clone();
             let status_fallback = self.agent_status.clone();
@@ -1084,20 +1014,20 @@ impl OpenLatexDesktop {
                                         })),
                                 )
                                 .child(
-                                    Button::new("agent-real-term-btn")
+                                    Button::new("agent-start-btn")
                                         .primary()
-                                        .label("Open Real Terminal")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.open_real_terminal();
+                                        .label(if term_running { "Restart" } else { "Start Terminal" })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.start_agent();
+                                            this.terminal_focus.focus(window, cx);
                                             cx.notify();
                                         })),
                                 )
                                 .child(
-                                    Button::new("agent-start-btn")
-                                        .label(if self.agent_running { "Restart Inline" } else { "Inline PTY" })
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.start_agent();
-                                            this.terminal_focus.focus(window, cx);
+                                    Button::new("agent-real-term-btn")
+                                        .label("Pop Out")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.open_real_terminal();
                                             cx.notify();
                                         })),
                                 )
@@ -1122,15 +1052,27 @@ impl OpenLatexDesktop {
                         .rounded_md()
                         .bg(rgb(terminal_view::TERM_BG))
                         .border_1()
-                        .border_color(rgb(if self.agent_running { ACCENT } else { BORDER }))
+                        .border_color(rgb(if term_running { ACCENT } else { BORDER }))
                         .overflow_hidden()
                         .cursor_text()
                         .font_family("Consolas")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.terminal_focus.focus(window, cx);
                         }))
+                        .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
+                            if let Some(t) = &this.terminal {
+                                let lines = match ev.delta {
+                                    ScrollDelta::Lines(p) => p.y.round() as i32,
+                                    ScrollDelta::Pixels(p) => (p.y / px(16.0)).round() as i32,
+                                };
+                                if lines != 0 {
+                                    t.scroll(lines);
+                                    cx.notify();
+                                }
+                            }
+                        }))
                         .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                            if this.agent_running {
+                            if this.terminal.is_some() {
                                 this.handle_terminal_key(ev);
                                 cx.notify();
                             }
