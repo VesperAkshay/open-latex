@@ -1,7 +1,7 @@
 // Open-LaTeX Product Website — lightweight vanilla JS (zero dependencies)
 
 (function () {
-  const RELEASE_VERSION = "v0.5.0";
+  const RELEASE_VERSION = "v0.6.0";
   const RELEASE_BASE = `https://github.com/VesperAkshay/open-latex/releases/download/${RELEASE_VERSION}`;
   const THEME_KEY = "open_latex_theme";
 

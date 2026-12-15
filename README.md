@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://vesperakshay.github.io/open-latex/"><strong>Website</strong></a> ·
-  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.5.0"><strong>Download v0.5.0</strong></a> ·
+  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.6.0"><strong>Download v0.6.0</strong></a> ·
   <a href="https://vesperakshay.github.io/open-latex/downloads.html"><strong>All Platforms</strong></a> ·
   <a href="https://vesperakshay.github.io/open-latex/terms.html"><strong>Terms &amp; Privacy</strong></a>
 </p>
@@ -115,7 +115,7 @@ cargo test
 cargo build --release
 ```
 
-Tagging a release (`git tag v0.5.0 && git push origin v0.5.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish **both** `open-latex` (CLI + Web Studio) and `open-latex-gui` (direct Windows `.exe` + macOS/Linux `.tar.gz` archives).
+Tagging a release (`git tag v0.6.0 && git push origin v0.6.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish **both** `open-latex` (CLI + Web Studio) and `open-latex-gui` (direct Windows `.exe` + macOS/Linux `.tar.gz` archives).
 
 ## Poster
 
