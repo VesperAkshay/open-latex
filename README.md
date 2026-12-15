@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.7.0"><img src="https://img.shields.io/badge/release-v0.7.0-E85D3F?style=flat-square" alt="Release v0.7.0" /></a>
+  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.7.1"><img src="https://img.shields.io/badge/release-v0.7.1-E85D3F?style=flat-square" alt="Release v0.7.1" /></a>
   <a href="https://github.com/VesperAkshay/open-latex/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VesperAkshay/open-latex/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EC486?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/rust-pure%20core%20%2B%20GPUI-ECEEF2?style=flat-square&logo=rust&logoColor=0E0F12" alt="Pure Rust" />
@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://vesperakshay.github.io/open-latex/"><strong>Website</strong></a> ·
   <a href="https://vesperakshay.github.io/open-latex/docs.html"><strong>Docs</strong></a> ·
-  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.7.0"><strong>Downloads</strong></a> ·
+  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.7.1"><strong>Downloads</strong></a> ·
   <a href="#architecture"><strong>Architecture</strong></a> ·
   <a href="#benchmarks"><strong>Benchmarks</strong></a> ·
   <a href="CHANGELOG.md"><strong>Changelog</strong></a> ·
@@ -180,7 +180,7 @@ cargo run --release -p open-latex-gui -- path/to/your-project
 
 ## Changelog & Documentation
 
-- Full release history: [CHANGELOG.md](CHANGELOG.md) (`v0.1.0` → `v0.7.0`+)
+- Full release history: [CHANGELOG.md](CHANGELOG.md) (`v0.1.0` → `v0.7.1`+)
 - Interactive product docs: [https://vesperakshay.github.io/open-latex/docs.html](https://vesperakshay.github.io/open-latex/docs.html)
 - Website: [https://vesperakshay.github.io/open-latex/](https://vesperakshay.github.io/open-latex/)
 

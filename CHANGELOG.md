@@ -2,6 +2,10 @@
 
 All notable changes to **Open-LaTeX** are documented in this file.
 
+## [0.7.1] — 2026-12-16
+### Fixed
+- Replaced invalid `pub(super)` visibility at crate root in `crates/open-latex-gui/src/main.rs` (`send_error_to_agent`, `revert_latest_snapshot`) with `pub(crate)`.
+
 ## [0.7.0] — 2026-12-15
 ### Added
 - **Pure-Rust BibTeX Parser (`src/bibtex.rs`):** `parse_bib`, `extract_citations`, and `find_undefined_citations` with unit tests.
