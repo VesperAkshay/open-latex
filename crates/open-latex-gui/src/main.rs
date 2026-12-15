@@ -4,26 +4,39 @@ use std::sync::mpsc;
 
 use gpui_kit::TaskExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::resizable::{h_resizable, resizable_panel};
+use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::{
     AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, WindowBounds, WindowOptions, div, px, rgb, size,
+    Window, WindowBounds, WindowOptions, div, img, px, rgb, size,
 };
+use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_syntax::Pdf;
+use hayro::vello_cpu::color::palette::css::WHITE;
+use hayro::{PixmapSettings, RenderCache, RenderSettings, render as hayro_render};
 
 use open_latex::compiler::{self, CompileResult};
-use open_latex::project::{self, ProjectFile};
+use open_latex::project::{self, FileEntry};
 use open_latex::recent;
 use open_latex::snapshots::{self, GitHistory, SnapshotMeta};
 
-// Roze Bunker palette (matching the open-latex web studio)
-const YELLOW: u32 = 0xFEEF32;
-const ROYAL: u32 = 0x324CDF;
-const CORAL: u32 = 0xFF6641;
-const SKY: u32 = 0x9CC6EA;
-const INK: u32 = 0x000000;
-const PAPER: u32 = 0xFFFFFF;
-const MUTED: u32 = 0x475569;
-const OK_GREEN: u32 = 0x18B838;
+const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app-icon.jpg");
+
+// Tiered dark elevation hierarchy (Antigravity-inspired, 4pt/8pt IDE grid)
+const BG_CANVAS: u32 = 0x111319;   // Level 0: deepest editor canvas
+const BG_SURFACE: u32 = 0x161922;  // Level 1: Explorer & Preview panels
+const BG_CHROME: u32 = 0x1B1F2B;   // Level 2: TitleBar, toolbar, bottom panel
+const BG_ACTIVE: u32 = 0x242A3A;   // Elevated pills & hover/active chips
+const BORDER: u32 = 0x272C3A;      // Subtle 1px hairline border
+const ACCENT: u32 = 0x6C8CFF;      // Calm blue-indigo accent
+const ACCENT_SOFT: u32 = 0x1F2842; // Soft active selection fill
+const TEXT_PRIMARY: u32 = 0xE1E4EC;// High-emphasis text (no harsh #FFFFFF)
+const TEXT_MUTED: u32 = 0x9099AD;  // Secondary UI labels
+const TEXT_DIM: u32 = 0x5E6679;    // Line numbers & subtle metadata
+const OK_GREEN: u32 = 0x34D399;
+const ERR_RED: u32 = 0xF87171;
+const PAPER: u32 = 0xFFFFFF;       // PDF page sheet only
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BottomTab {
@@ -37,7 +50,7 @@ struct OpenLatexDesktop {
     project_name: String,
     main_tex: String,
     engine: String,
-    files: Vec<ProjectFile>,
+    files: Vec<FileEntry>,
     active_file: Option<String>,
     source_text: String,
     status_text: String,
@@ -47,6 +60,13 @@ struct OpenLatexDesktop {
     git_history: GitHistory,
     bottom_tab: BottomTab,
     compile_rx: Option<mpsc::Receiver<CompileResult>>,
+    // Pure-Rust embedded PDF preview (hayro)
+    pdf_page: usize,
+    pdf_total_pages: usize,
+    pdf_scale: f32,
+    pdf_preview_png: Option<PathBuf>,
+    pdf_render_gen: u64,
+    pdf_error: Option<String>,
 }
 
 impl OpenLatexDesktop {
@@ -71,12 +91,19 @@ impl OpenLatexDesktop {
         let snaps = snapshots::list_snapshots(&root).unwrap_or_default();
         let git_history = snapshots::git_history(&root);
         let doctor = compiler::doctor();
-        let engine_label = doctor
-            .active_engine
-            .clone()
-            .unwrap_or_else(|| "no engine".to_string());
+        let engine_label = if doctor.tectonic_path.is_some() {
+            "tectonic".to_string()
+        } else if doctor.pdflatex_path.is_some() {
+            "pdflatex".to_string()
+        } else if doctor.xelatex_path.is_some() {
+            "xelatex".to_string()
+        } else if doctor.lualatex_path.is_some() {
+            "lualatex".to_string()
+        } else {
+            "no engine".to_string()
+        };
 
-        Self {
+        let mut app = Self {
             root,
             project_name,
             main_tex,
@@ -91,6 +118,87 @@ impl OpenLatexDesktop {
             git_history,
             bottom_tab: BottomTab::Diagnostics,
             compile_rx: None,
+            pdf_page: 0,
+            pdf_total_pages: 0,
+            pdf_scale: 1.5,
+            pdf_preview_png: None,
+            pdf_render_gen: 0,
+            pdf_error: None,
+        };
+        app.render_pdf_page();
+        app
+    }
+
+    fn render_pdf_page(&mut self) {
+        let pdf_path = project::output_pdf_path(&self.root, &self.main_tex);
+        if !pdf_path.exists() {
+            self.pdf_preview_png = None;
+            self.pdf_total_pages = 0;
+            self.pdf_error = None;
+            return;
+        }
+        let bytes = match fs::read(&pdf_path) {
+            Ok(b) => b,
+            Err(e) => {
+                self.pdf_error = Some(format!("Failed to read PDF: {e}"));
+                return;
+            }
+        };
+        let pdf = match Pdf::new(bytes) {
+            Ok(p) => p,
+            Err(_) => {
+                self.pdf_error = Some("Failed to parse PDF bytes.".to_string());
+                return;
+            }
+        };
+        let pages = pdf.pages();
+        self.pdf_total_pages = pages.len();
+        if pages.is_empty() {
+            self.pdf_preview_png = None;
+            return;
+        }
+        if self.pdf_page >= pages.len() {
+            self.pdf_page = pages.len() - 1;
+        }
+
+        let cache = RenderCache::new();
+        let interpreter_settings = InterpreterSettings::default();
+        let render_settings = RenderSettings::default();
+        let pixmap_settings = PixmapSettings {
+            x_scale: self.pdf_scale,
+            y_scale: self.pdf_scale,
+            bg_color: WHITE,
+        };
+        let rendered = hayro_render(
+            &pages[self.pdf_page],
+            &cache,
+            &interpreter_settings,
+            &render_settings,
+            &pixmap_settings,
+        );
+        let png = match rendered.into_png() {
+            Ok(p) => p,
+            Err(e) => {
+                self.pdf_error = Some(format!("PNG encode error: {e}"));
+                return;
+            }
+        };
+
+        let preview_dir = self.root.join(".open-latex").join("gui-preview");
+        let _ = fs::create_dir_all(&preview_dir);
+        if let Some(old) = self.pdf_preview_png.take() {
+            let _ = fs::remove_file(old);
+        }
+        self.pdf_render_gen += 1;
+        let out_png = preview_dir.join(format!("page-{}-{}.png", self.pdf_page + 1, self.pdf_render_gen));
+        match fs::write(&out_png, png) {
+            Ok(()) => {
+                self.pdf_preview_png = Some(out_png);
+                self.pdf_error = None;
+            }
+            Err(e) => {
+                self.pdf_error = Some(format!("Failed to write preview PNG: {e}"));
+            }
         }
     }
 
@@ -137,6 +245,7 @@ impl OpenLatexDesktop {
                 self.last_compile = Some(res);
                 self.compile_rx = None;
                 self.reload_project_meta();
+                self.render_pdf_page();
             }
         }
     }
@@ -156,55 +265,87 @@ impl OpenLatexDesktop {
         let _ = std::process::Command::new("xdg-open").arg(&pdf).spawn();
     }
 
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px_4()
-            .py_2p5()
-            .bg(rgb(PAPER))
-            .border_b_2()
-            .border_color(rgb(INK))
+    fn render_header(&self) -> impl IntoElement {
+        // Dedicated slim 34px TitleBar: icon + app name + description + centered project pill + OS controls
+        TitleBar::new()
+            .bg(rgb(BG_CHROME))
+            .border_b_1()
+            .border_color(rgb(BORDER))
             .child(
                 div()
+                    .flex_1()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .justify_between()
+                    .pr_4()
                     .child(
                         div()
-                            .px_2p5()
-                            .py_1()
-                            .rounded_full()
-                            .bg(rgb(YELLOW))
-                            .border_2()
-                            .border_color(rgb(INK))
-                            .text_sm()
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(rgb(INK))
-                            .child("TeX"),
-                    )
-                    .child(
-                        div()
-                            .text_base()
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(rgb(INK))
-                            .child("OPEN-LATEX"),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            // App icon mark (uses generated PNG if staged)
+                            .child(
+                                div()
+                                    .w(px(20.0))
+                                    .h(px(20.0))
+                                    .rounded_md()
+                                    .overflow_hidden()
+                                    .bg(rgb(ACCENT_SOFT))
+                                    .border_1()
+                                    .border_color(rgb(ACCENT))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(self.render_icon_mark()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child("Open-LaTeX"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child("Local LaTeX Studio & Agent IDE"),
+                            ),
                     )
                     .child(
                         div()
                             .px_3()
-                            .py_1()
-                            .rounded_full()
-                            .bg(rgb(SKY))
-                            .border_2()
-                            .border_color(rgb(INK))
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(rgb(BG_CANVAS))
+                            .border_1()
+                            .border_color(rgb(BORDER))
                             .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(INK))
-                            .child(self.project_name.to_uppercase()),
+                            .text_color(rgb(TEXT_MUTED))
+                            .child(self.project_name.clone()),
                     ),
             )
+    }
+
+    fn render_icon_mark(&self) -> impl IntoElement {
+        let icon_path = std::env::temp_dir().join("open-latex-app-icon.jpg");
+        if !icon_path.exists() {
+            let _ = fs::write(&icon_path, APP_ICON_BYTES);
+        }
+        img(icon_path).size_full().into_any_element()
+    }
+
+    fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        // Dedicated 40px action strip below TitleBar on a strict 4pt/8pt grid (no cramping near close button)
+        div()
+            .h(px(40.0))
+            .px_4()
+            .flex()
+            .items_center()
+            .justify_between()
+            .bg(rgb(BG_SURFACE))
+            .border_b_1()
+            .border_color(rgb(BORDER))
             .child(
                 div()
                     .flex()
@@ -212,21 +353,28 @@ impl OpenLatexDesktop {
                     .gap_2()
                     .child(
                         div()
-                            .px_3()
-                            .py_1()
+                            .w(px(8.0))
+                            .h(px(8.0))
                             .rounded_full()
-                            .bg(rgb(if self.compiling { SKY } else { YELLOW }))
-                            .border_2()
-                            .border_color(rgb(INK))
-                            .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(INK))
-                            .child(if self.compiling {
-                                "TYPESETTING"
-                            } else {
-                                "NATIVE GPUI"
-                            }),
+                            .bg(rgb(if self.compiling { ACCENT } else { OK_GREEN })),
                     )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(TEXT_MUTED))
+                            .child(if self.compiling {
+                                "Typesetting with Tectonic..."
+                            } else {
+                                "Workspace Ready"
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
                     .child(
                         Button::new("refresh-btn")
                             .label("Refresh")
@@ -237,7 +385,7 @@ impl OpenLatexDesktop {
                     )
                     .child(
                         Button::new("open-pdf-btn")
-                            .label("Open PDF")
+                            .label("External PDF")
                             .on_click(cx.listener(|this, _, _, _| {
                                 this.open_pdf_external();
                             })),
@@ -257,59 +405,59 @@ impl OpenLatexDesktop {
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let active = self.active_file.clone();
         div()
-            .w(px(230.0))
+            .size_full()
             .flex()
             .flex_col()
             .gap_2()
             .p_3()
-            .bg(rgb(PAPER))
-            .border_r_2()
-            .border_color(rgb(INK))
+            .bg(rgb(BG_SURFACE))
+            .border_r_1()
+            .border_color(rgb(BORDER))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
+                    .px_1()
                     .child(
                         div()
                             .text_xs()
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(rgb(INK))
-                            .child("FILES"),
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(TEXT_MUTED))
+                            .child("EXPLORER"),
                     )
                     .child(
                         div()
-                            .px_2()
+                            .px_1p5()
                             .py_0p5()
-                            .rounded_full()
-                            .bg(rgb(ROYAL))
+                            .rounded_md()
+                            .bg(rgb(BG_ACTIVE))
                             .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(PAPER))
+                            .text_color(rgb(TEXT_DIM))
                             .child(format!("{}", self.files.len())),
                     ),
             )
             .child(
-                div().flex().flex_col().gap_1p5().children(
+                div().flex().flex_col().gap_1().children(
                     self.files.iter().enumerate().map(|(idx, f)| {
                         let is_active = active.as_deref() == Some(f.path.as_str());
                         let path = f.path.clone();
                         div()
                             .id(("file-row", idx))
                             .cursor_pointer()
-                            .px_3()
+                            .px_2p5()
                             .py_1p5()
-                            .rounded_full()
-                            .border_2()
-                            .border_color(rgb(INK))
-                            .bg(rgb(if is_active { YELLOW } else { PAPER }))
+                            .rounded_md()
+                            .bg(rgb(if is_active { ACCENT_SOFT } else { BG_SURFACE }))
+                            .border_1()
+                            .border_color(rgb(if is_active { ACCENT } else { BG_SURFACE }))
                             .text_xs()
                             .font_weight(if is_active {
-                                FontWeight::EXTRA_BOLD
+                                FontWeight::SEMIBOLD
                             } else {
-                                FontWeight::MEDIUM
+                                FontWeight::NORMAL
                             })
-                            .text_color(rgb(INK))
+                            .text_color(rgb(if is_active { TEXT_PRIMARY } else { TEXT_MUTED }))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_file(path.clone());
                                 cx.notify();
@@ -328,18 +476,18 @@ impl OpenLatexDesktop {
         let preview_lines: Vec<(usize, String)> = self
             .source_text
             .lines()
-            .take(40)
+            .take(55)
             .enumerate()
             .map(|(i, l)| (i + 1, l.to_string()))
             .collect();
 
         div()
-            .flex_1()
+            .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(PAPER))
-            .border_r_2()
-            .border_color(rgb(INK))
+            .bg(rgb(BG_CANVAS))
+            .border_r_1()
+            .border_color(rgb(BORDER))
             .child(
                 div()
                     .flex()
@@ -347,20 +495,21 @@ impl OpenLatexDesktop {
                     .justify_between()
                     .px_4()
                     .py_2()
-                    .border_b_2()
-                    .border_color(rgb(INK))
+                    .bg(rgb(BG_CHROME))
+                    .border_b_1()
+                    .border_color(rgb(BORDER))
                     .child(
                         div()
-                            .text_sm()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(INK))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(TEXT_PRIMARY))
                             .child(title),
                     )
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(MUTED))
-                            .child(format!("{} lines", self.source_text.lines().count())),
+                            .text_color(rgb(TEXT_DIM))
+                            .child(format!("{} lines · UTF-8", self.source_text.lines().count())),
                     ),
             )
             .child(
@@ -378,11 +527,11 @@ impl OpenLatexDesktop {
                             .text_xs()
                             .child(
                                 div()
-                                    .w(px(28.0))
-                                    .text_color(rgb(MUTED))
+                                    .w(px(30.0))
+                                    .text_color(rgb(TEXT_DIM))
                                     .child(format!("{ln:>3}")),
                             )
-                            .child(div().text_color(rgb(INK)).child(text))
+                            .child(div().text_color(rgb(TEXT_PRIMARY)).child(text))
                     })),
             )
     }
@@ -390,21 +539,23 @@ impl OpenLatexDesktop {
     fn render_proof_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let pdf = project::output_pdf_path(&self.root, &self.main_tex);
         let pdf_exists = pdf.exists();
-        let pdf_size = fs::metadata(&pdf).map(|m| m.len()).unwrap_or(0);
         let compile_badge = match &self.last_compile {
             Some(c) if c.ok => format!("{} ms", c.duration_ms),
-            Some(_) => "ERROR".to_string(),
-            None if pdf_exists => "CACHED".to_string(),
-            None => "PENDING".to_string(),
+            Some(_) => "Error".to_string(),
+            None if pdf_exists => format!("{} / {}", self.pdf_page + 1, self.pdf_total_pages.max(1)),
+            None => "Pending".to_string(),
         };
+        let preview_path = self.pdf_preview_png.clone();
+        let page_num = self.pdf_page;
+        let total = self.pdf_total_pages;
 
         div()
-            .w(px(360.0))
+            .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0xF8FAFC))
-            .p_4()
-            .gap_3()
+            .bg(rgb(BG_SURFACE))
+            .p_3()
+            .gap_2()
             .child(
                 div()
                     .flex()
@@ -412,66 +563,131 @@ impl OpenLatexDesktop {
                     .justify_between()
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(rgb(INK))
-                            .child("PROOF"),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("PREVIEW"),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_full()
+                                    .bg(rgb(BG_ACTIVE))
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(if pdf_exists { OK_GREEN } else { ERR_RED }))
+                                    .child(compile_badge),
+                            ),
                     )
                     .child(
                         div()
-                            .px_2p5()
-                            .py_0p5()
-                            .rounded_full()
-                            .border_2()
-                            .border_color(rgb(INK))
-                            .bg(rgb(if pdf_exists { OK_GREEN } else { CORAL }))
-                            .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(PAPER))
-                            .child(compile_badge),
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                Button::new("pdf-prev-btn")
+                                    .label("<")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if page_num > 0 {
+                                            this.pdf_page -= 1;
+                                            this.render_pdf_page();
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(format!("{}/{}", if total > 0 { page_num + 1 } else { 0 }, total)),
+                            )
+                            .child(
+                                Button::new("pdf-next-btn")
+                                    .label(">")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if page_num + 1 < total {
+                                            this.pdf_page += 1;
+                                            this.render_pdf_page();
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child(
+                                Button::new("pdf-zoom-out-btn")
+                                    .label("-")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pdf_scale = (this.pdf_scale - 0.25).max(0.75);
+                                        this.render_pdf_page();
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("pdf-zoom-in-btn")
+                                    .label("+")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pdf_scale = (this.pdf_scale + 0.25).min(3.0);
+                                        this.render_pdf_page();
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
             .child(
                 div()
                     .flex_1()
                     .flex()
-                    .flex_col()
                     .items_center()
                     .justify_center()
-                    .gap_3()
-                    .p_5()
-                    .rounded_xl()
-                    .bg(rgb(PAPER))
-                    .border_2()
-                    .border_color(rgb(INK))
-                    .child(
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .bg(rgb(if preview_path.is_some() { PAPER } else { BG_CANVAS }))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(if let Some(path) = preview_path {
                         div()
-                            .text_base()
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(rgb(INK))
-                            .child(if pdf_exists {
-                                SharedString::from("Compiled PDF Ready")
-                            } else {
-                                SharedString::from("No PDF Yet")
-                            }),
-                    )
-                    .child(
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .p_2()
+                            .child(img(path).size_full())
+                    } else if let Some(err) = &self.pdf_error {
                         div()
+                            .p_4()
                             .text_xs()
-                            .text_color(rgb(MUTED))
-                            .child(if pdf_exists {
-                                format!("build/{}.pdf · {:.1} KB", self.main_tex.trim_end_matches(".tex"), pdf_size as f64 / 1024.0)
-                            } else {
-                                "Click Compile to build with Tectonic.".to_string()
-                            }),
-                    )
-                    .child(
-                        Button::new("proof-open-btn")
-                            .label("Open in PDF Viewer")
-                            .on_click(cx.listener(|this, _, _, _| {
-                                this.open_pdf_external();
-                            })),
-                    ),
+                            .text_color(rgb(ERR_RED))
+                            .child(err.clone())
+                    } else {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_2()
+                            .p_5()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child(SharedString::from("No PDF Yet")),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Click Compile to render right here."),
+                            )
+                    }),
             )
     }
 
@@ -532,7 +748,7 @@ impl OpenLatexDesktop {
         };
 
         let tabs = [
-            (BottomTab::Diagnostics, format!("Diagnostics ({diag_count})")),
+            (BottomTab::Diagnostics, format!("Problems ({diag_count})")),
             (
                 BottomTab::Snapshots,
                 format!("Snapshots ({})", self.snapshots.len()),
@@ -544,10 +760,11 @@ impl OpenLatexDesktop {
             .flex()
             .flex_col()
             .gap_2()
-            .p_3()
-            .bg(rgb(PAPER))
-            .border_t_2()
-            .border_color(rgb(INK))
+            .px_4()
+            .py_2()
+            .bg(rgb(BG_CHROME))
+            .border_t_1()
+            .border_color(rgb(BORDER))
             .child(
                 div().flex().items_center().gap_2().children(tabs.into_iter().enumerate().map(
                     |(idx, (tab, label))| {
@@ -555,15 +772,19 @@ impl OpenLatexDesktop {
                         div()
                             .id(("bottom-tab", idx))
                             .cursor_pointer()
-                            .px_3()
+                            .px_2p5()
                             .py_1()
-                            .rounded_full()
-                            .border_2()
-                            .border_color(rgb(INK))
-                            .bg(rgb(if active { YELLOW } else { PAPER }))
+                            .rounded_md()
+                            .bg(rgb(if active { ACCENT_SOFT } else { BG_CHROME }))
+                            .border_1()
+                            .border_color(rgb(if active { ACCENT } else { BG_CHROME }))
                             .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(INK))
+                            .font_weight(if active {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.bottom_tab = tab;
                                 cx.notify();
@@ -575,7 +796,7 @@ impl OpenLatexDesktop {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(INK))
+                    .text_color(rgb(TEXT_MUTED))
                     .child(body_text),
             )
     }
@@ -588,30 +809,35 @@ impl Render for OpenLatexDesktop {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(INK))
-            .p_2()
+            .bg(rgb(BG_CANVAS))
+            .child(self.render_header())
+            .child(self.render_toolbar(cx))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .size_full()
-                    .rounded_xl()
+                    .flex_1()
                     .overflow_hidden()
-                    .border_2()
-                    .border_color(rgb(INK))
-                    .bg(rgb(PAPER))
-                    .child(self.render_header(cx))
                     .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .overflow_hidden()
-                            .child(self.render_sidebar(cx))
-                            .child(self.render_editor())
-                            .child(self.render_proof_pane(cx)),
-                    )
-                    .child(self.render_bottom_panel(cx)),
+                        h_resizable("main-split")
+                            .child(
+                                resizable_panel()
+                                    .size(px(220.0))
+                                    .size_range(px(140.0)..px(420.0))
+                                    .child(self.render_sidebar(cx)),
+                            )
+                            .child(
+                                resizable_panel()
+                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                    .child(self.render_editor()),
+                            )
+                            .child(
+                                resizable_panel()
+                                    .size(px(480.0))
+                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                    .child(self.render_proof_pane(cx)),
+                            ),
+                    ),
             )
+            .child(self.render_bottom_panel(cx))
     }
 }
 
@@ -625,14 +851,15 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            Theme::change(ThemeMode::Dark, None, cx);
             let bounds = WindowBounds::Windowed(gpui_kit::Bounds::centered(
                 None,
-                size(px(1280.0), px(800.0)),
+                size(px(1360.0), px(860.0)),
                 cx,
             ));
             let options = WindowOptions {
                 window_bounds: Some(bounds),
-                ..Default::default()
+                ..TitleBar::window_options()
             };
             let proj_root = root.clone();
             gpui_kit::open_window(options, cx, move |_, cx| {

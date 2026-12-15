@@ -11,4 +11,5 @@ path = "src/main.rs"
 
 [dependencies]
 gpui-kit = "1.0.0"
+hayro = "0.10.0"
 open-latex = { path = "../.." }
