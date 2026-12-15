@@ -1,0 +1,14 @@
+[package]
+name = "open-latex-gui"
+version = "0.2.0"
+edition = "2021"
+description = "Pure-Rust native desktop studio for open-latex powered by GPUI and gpui-component (gpui-kit 1.0)"
+license = "MIT"
+
+[[bin]]
+name = "open-latex-gui"
+path = "src/main.rs"
+
+[dependencies]
+gpui-kit = "1.0.0"
+open-latex = { path = "../.." }
