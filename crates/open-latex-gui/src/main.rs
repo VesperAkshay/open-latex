@@ -1,3 +1,5 @@
+mod terminal_view;
+
 use std::fs;
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
@@ -1023,32 +1025,15 @@ impl OpenLatexDesktop {
                 .map(|a| (a.id.clone(), a.id.clone()))
                 .collect();
             choices.push(("shell".to_string(), "Shell".to_string()));
-            let (screen_lines, cursor_row, cursor_col) = self
+            let styled_rows = self
                 .agent_screen
                 .lock()
-                .map(|p| {
-                    let s = p.screen();
-                    let (rows, _cols) = s.size();
-                    let (cr, cc) = s.cursor_position();
-                    let contents = s.contents();
-                    let mut raw: Vec<String> = contents.lines().map(|l| l.to_string()).collect();
-                    while raw.len() > (cr as usize + 1) && raw.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
-                        raw.pop();
-                    }
-                    let max_visible = 22usize;
-                    let start = raw.len().saturating_sub(max_visible);
-                    let visible = if raw.is_empty() {
-                        vec![self.agent_status.clone()]
-                    } else {
-                        raw[start..].to_vec()
-                    };
-                    let adj_cr = (cr as usize).saturating_sub(start);
-                    let _ = rows;
-                    (visible, adj_cr, cc as usize)
-                })
-                .unwrap_or_else(|_| (vec![self.agent_status.clone()], 0, 0));
-            let is_running = self.agent_running;
+                .map(|p| terminal_view::snapshot_rows(p.screen(), self.agent_running))
+                .unwrap_or_default();
             let term_focus = self.terminal_focus.clone();
+            let status_fallback = self.agent_status.clone();
+            let has_content = !styled_rows.is_empty()
+                && styled_rows.iter().any(|r| !r.is_empty());
 
             div()
                 .flex_1()
@@ -1134,13 +1119,13 @@ impl OpenLatexDesktop {
                         .flex()
                         .flex_col()
                         .p_3()
-                        .gap_0p5()
                         .rounded_md()
-                        .bg(rgb(BG_CANVAS))
+                        .bg(rgb(terminal_view::TERM_BG))
                         .border_1()
                         .border_color(rgb(if self.agent_running { ACCENT } else { BORDER }))
                         .overflow_hidden()
                         .cursor_text()
+                        .font_family("Consolas")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.terminal_focus.focus(window, cx);
                         }))
@@ -1150,31 +1135,51 @@ impl OpenLatexDesktop {
                                 cx.notify();
                             }
                         }))
-                        .font_family("Consolas")
-                        .justify_end()
-                        .children(screen_lines.into_iter().enumerate().map(|(r_idx, line)| {
-                            let show_cursor = is_running && r_idx == cursor_row;
-                            let display = if show_cursor {
-                                let chars: Vec<char> = line.chars().collect();
-                                if cursor_col < chars.len() {
-                                    let before: String = chars[..cursor_col].iter().collect();
-                                    let at = chars[cursor_col];
-                                    let after: String = chars[cursor_col + 1..].iter().collect();
-                                    format!("{before}[{at}]{after}")
-                                } else {
-                                    format!("{line}█")
-                                }
-                            } else if line.is_empty() {
-                                " ".to_string()
-                            } else {
-                                line
-                            };
+                        .child(if !has_content {
                             div()
                                 .text_xs()
-                                .whitespace_nowrap()
-                                .text_color(rgb(if show_cursor { 0xE8EEFF } else { TEXT_PRIMARY }))
-                                .child(display)
-                        })),
+                                .text_color(rgb(TEXT_MUTED))
+                                .child(status_fallback)
+                                .into_any_element()
+                        } else {
+                            let max_rows = 24usize;
+                            let start = styled_rows.len().saturating_sub(max_rows);
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .justify_end()
+                                .children(styled_rows[start..].iter().map(|runs| {
+                                    if runs.is_empty() {
+                                        div()
+                                            .h(px(16.0))
+                                            .text_xs()
+                                            .child(" ")
+                                            .into_any_element()
+                                    } else {
+                                        div()
+                                            .flex()
+                                            .h(px(16.0))
+                                            .items_center()
+                                            .whitespace_nowrap()
+                                            .children(runs.iter().map(|run| {
+                                                let mut el = div()
+                                                    .text_xs()
+                                                    .text_color(rgb(run.fg))
+                                                    .whitespace_nowrap();
+                                                if run.bg != terminal_view::TERM_BG {
+                                                    el = el.bg(rgb(run.bg));
+                                                }
+                                                if run.bold {
+                                                    el = el.font_weight(FontWeight::BOLD);
+                                                }
+                                                el.child(run.text.clone())
+                                            }))
+                                            .into_any_element()
+                                    }
+                                }))
+                                .into_any_element()
+                        }),
                 )
                 .into_any_element()
         } else {
@@ -1281,8 +1286,8 @@ impl Render for OpenLatexDesktop {
                             )
                             .child(
                                 resizable_panel()
-                                    .size(px(240.0))
-                                    .size_range(px(96.0)..px(600.0))
+                                    .size(px(300.0))
+                                    .size_range(px(96.0)..px(680.0))
                                     .child(self.render_bottom_panel(cx)),
                             ),
                     ),
