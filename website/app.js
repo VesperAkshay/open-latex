@@ -80,7 +80,7 @@
 
     if (ua.includes("win")) {
       label = `Download for Windows (${RELEASE_VERSION})`;
-      href = `${RELEASE_BASE}/open-latex-gui-x86_64-pc-windows-msvc.zip`;
+      href = `${RELEASE_BASE}/open-latex-gui-x86_64-pc-windows-msvc.exe`;
       cmd = "irm https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.ps1 | iex";
     } else if (ua.includes("mac")) {
       label = `Download for macOS (${RELEASE_VERSION})`;
