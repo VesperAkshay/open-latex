@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Documentation — Open-LaTeX</title>
+  <meta name="description" content="Complete documentation for Open-LaTeX: quickstart, GPUI desktop shortcuts, CLI reference, MCP agent integration, Typst, BibTeX, and design tokens." />
+  <meta name="theme-color" content="#0E0F12" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Open-LaTeX" />
+  <meta property="og:url" content="https://vesperakshay.github.io/open-latex/docs.html" />
+  <meta property="og:title" content="Documentation — Open-LaTeX" />
+  <meta property="og:description" content="Complete guide to Open-LaTeX Desktop (GPUI), CLI, Offline Web Studio, Typst, BibTeX, and MCP agents." />
+  <meta property="og:image" content="https://vesperakshay.github.io/open-latex/assets/app-screenshot.png?v=2" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/jpeg" href="assets/app-icon.jpg?v=2" />
+  <link rel="apple-touch-icon" href="assets/app-icon.jpg?v=2" />
+  <script>
+    if (localStorage.getItem("open_latex_theme") === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  </script>
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="nav-wrap">
+    <nav class="nav" id="siteNav" aria-label="Main navigation">
+      <a class="nav-brand" href="index.html">
+        <img src="assets/app-icon.jpg" alt="" />
+        <span>Open-LaTeX</span>
+        <span class="nav-version">v0.6.0</span>
+      </a>
+      <div class="nav-links" id="navLinks">
+        <a href="index.html">Home</a>
+        <a href="docs.html" class="active">Docs</a>
+        <a href="index.html#features">Features</a>
+        <a href="downloads.html">Downloads</a>
+        <a href="terms.html">Terms</a>
+      </div>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </nav>
+  </div>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>Documentation · Complete Guide</span>
+        </div>
+        <h1>Open-LaTeX <span class="accent-text">Docs</span></h1>
+        <p class="hero-lead">Everything you need to install, customize, automate with AI coding agents, and build from source across Windows, macOS, and Linux.</p>
+        <div class="pill-row">
+          <a class="pill accent" href="#quickstart">Quickstart</a>
+          <a class="pill" href="#desktop">Desktop Studio</a>
+          <a class="pill" href="#shortcuts">Shortcuts</a>
+          <a class="pill" href="#cli">CLI Reference</a>
+          <a class="pill" href="#mcp">MCP Agents</a>
+          <a class="pill" href="#typst-bib">Typst &amp; BibTeX</a>
+          <a class="pill" href="#tokens">Design Tokens</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:8px;">
+      <div class="container">
+        <div class="legal-card">
+          <h2 id="quickstart">1. Quickstart</h2>
+          <p>Install the CLI + Tectonic compiler (~20 MB), pre-cache common packages once, and launch your first project:</p>
+          <div class="code-block"># Windows (PowerShell)
+irm https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.ps1 | iex
+
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/VesperAkshay/open-latex/main/install.sh | sh
+
+# Create &amp; run a resume project
+open-latex init my-resume --template resume
+cd my-resume
+open-latex serve</div>
+          <p>Both installers automatically download the matching <code>.sha256</code> file and verify archive integrity before extracting.</p>
+
+          <h2 id="desktop">2. Native Desktop Studio (<code>open-latex-gui</code>)</h2>
+          <p>A 100% pure-Rust desktop window powered by <strong>GPUI (<code>gpui-kit 1.0</code>)</strong>, <strong><code>hayro</code></strong> inline PDF rendering, and <strong><code>alacritty_terminal</code></strong> — zero WebView, Electron, or Node.js.</p>
+          <ul>
+            <li><strong>Live Auto-Save &amp; Auto-Compile:</strong> pauses 650 ms after typing, writes to disk, and re-typesets automatically. Toggle anytime via <code>Auto: On / Off</code>.</li>
+            <li><strong>Real PDF Zoom &amp; SyncTeX:</strong> use <code>-</code> / <code>+</code>, click the percentage badge to reset to <code>100%</code>, or hold <code>Ctrl + Mouse Wheel</code> (<code>50%</code>–<code>350%</code>). Click any band on the rendered PDF page to jump directly to that line in the editor.</li>
+            <li><strong>Self-Healing Problems Tab:</strong> every diagnostic row has a <code>Copy</code> button, clickable <code>file:line</code> badge, and a <code>Fix</code> button that sends the error + ±10 lines of source context directly into your running embedded terminal agent (or copies a ready-to-paste prompt to clipboard).</li>
+            <li><strong>Snapshots Tab:</strong> browse recent automatic snapshots and click <code>Revert Latest</code> to undo an unwanted change in one click.</li>
+          </ul>
+          <div class="code-block">cargo run --release -p open-latex-gui -- path/to/your-project</div>
+
+          <h2 id="shortcuts">3. Desktop Keyboard Shortcuts</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Shortcut</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + S</code></td><td data-label="Action">Save active file (triggers compile if Auto is On)</td></tr>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + Z</code></td><td data-label="Action">Undo (100-entry history stack)</td></tr>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + Y</code> / <code>Ctrl/Cmd + Shift + Z</code></td><td data-label="Action">Redo</td></tr>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + F</code></td><td data-label="Action">Toggle inline Find bar (<code>Enter</code> / <code>Shift+Enter</code>)</td></tr>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + K</code></td><td data-label="Action">Open Command Palette</td></tr>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + A / C / X / V</code></td><td data-label="Action">Select All / Copy / Cut / Paste</td></tr>
+                <tr><td data-label="Shortcut"><code>Shift + Arrows / Home / End</code></td><td data-label="Action">Extend selection</td></tr>
+                <tr><td data-label="Shortcut"><code>Ctrl/Cmd + Mouse Wheel</code></td><td data-label="Action">Zoom PDF preview smoothly</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="cli">4. CLI Reference</h2>
+          <div class="code-block">open-latex init my-paper --template paper   # resume | paper | math
+open-latex serve [dir] --port 8787          # offline Web Studio + live watcher
+open-latex build --json                     # compile with structured JSON output
+open-latex setup                            # download Tectonic (~20 MB)
+open-latex warmup                           # pre-cache common .sty packages once
+open-latex doctor                           # inspect Tectonic, TeX, Typst &amp; Poppler
+open-latex render --page 1 --out page1.png  # render PDF page to PNG
+open-latex diff ref.pdf out.pdf             # visual similarity score + BMP diff
+open-latex import reference.pdf             # stage PDF for agent-assisted cloning</div>
+
+          <h2 id="mcp">5. Coding Agents &amp; MCP Integration</h2>
+          <p>Configure Claude Code, Cursor, Antigravity, and other local MCP-compatible agents in one command:</p>
+          <div class="code-block">open-latex mcp-install --target all
+# or start the stdio MCP server directly:
+open-latex mcp --project .</div>
+          <p>Any edit made by an agent on disk fires <code>WorkspaceEvent::FileChanged</code>, triggers live recompilation, and creates a restorable snapshot automatically.</p>
+
+          <h2 id="typst-bib">6. Optional Typst &amp; Pure-Rust BibTeX</h2>
+          <ul>
+            <li><strong>Typst Support:</strong> if <code>typst</code> is installed on <code>PATH</code> and your entry file ends with <code>.typ</code>, Open-LaTeX compiles it automatically via <code>typst compile</code> with structured error/warning diagnostics.</li>
+            <li><strong>BibTeX Parser (<code>src/bibtex.rs</code>):</strong> parses nested-brace, quoted, and bare <code>.bib</code> entries, extracts <code>\cite</code> / <code>\citep</code> / <code>\citet</code> keys, and detects undefined citations.</li>
+          </ul>
+
+          <h2 id="tokens">7. Unified Design Token Pipeline</h2>
+          <p>All brand colors (<strong>Obsidian Ink</strong> dark, <strong>Vellum</strong> light, <strong>Vermilion Ink</strong> <code>#E85D3F</code>), radii, and syntax colors live in a single source of truth:</p>
+          <div class="code-block">design/tokens.json
+  └── python3 design/generate.py
+        ├── web/tokens.css
+        ├── website/tokens.css
+        └── crates/open-latex-gui/src/theme.rs</div>
+          <p>Edit <code>design/tokens.json</code> and re-run <code>python3 design/generate.py</code> to keep Desktop, Web Studio, and Website 100% consistent.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="nav-brand">
+          <img src="assets/app-icon.jpg" alt="" />
+          <span>Open-LaTeX</span>
+          <span class="nav-version">v0.6.0</span>
+        </div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="docs.html">Docs</a>
+          <a href="downloads.html">Downloads</a>
+          <a href="terms.html">Terms &amp; Privacy</a>
+          <a href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Built in Rust by VesperAkshay · MIT License</span>
+        <span>100% local-first · zero telemetry · zero cloud uploads</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
