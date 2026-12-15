@@ -1,0 +1,12 @@
+pub mod clone_pdf;
+pub mod compiler;
+pub mod diff_pdf;
+pub mod mcp;
+pub mod mcp_install;
+pub mod project;
+pub mod recent;
+pub mod server;
+pub mod snapshots;
+pub mod synctex;
+pub mod templates;
+pub mod terminal;

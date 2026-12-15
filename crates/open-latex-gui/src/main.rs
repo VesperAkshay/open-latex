@@ -1,0 +1,1270 @@
+mod terminal_view;
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use gpui_kit::TaskExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
+use gpui_kit::component::{Theme, ThemeMode, TitleBar};
+use gpui_kit::{
+    AppContext as _, Context, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Render, ScrollDelta, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowOptions, div, img,
+    px, rgb, size,
+};
+use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_syntax::Pdf;
+use hayro::vello_cpu::color::palette::css::WHITE;
+use hayro::{PixmapSettings, RenderCache, RenderSettings, render as hayro_render};
+
+use open_latex::compiler::{self, CompileResult};
+use open_latex::mcp_install::{self, AgentInfo};
+use open_latex::project::{self, FileEntry};
+use open_latex::recent;
+use open_latex::snapshots::{self, GitHistory, SnapshotMeta};
+use terminal_view::AlacrittySession;
+
+const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/app-icon.jpg");
+
+// Tiered dark elevation hierarchy (Antigravity-inspired, 4pt/8pt IDE grid)
+const BG_CANVAS: u32 = 0x111319;   // Level 0: deepest editor canvas
+const BG_SURFACE: u32 = 0x161922;  // Level 1: Explorer & Preview panels
+const BG_CHROME: u32 = 0x1B1F2B;   // Level 2: TitleBar, toolbar, bottom panel
+const BG_ACTIVE: u32 = 0x242A3A;   // Elevated pills & hover/active chips
+const BORDER: u32 = 0x272C3A;      // Subtle 1px hairline border
+const ACCENT: u32 = 0x6C8CFF;      // Calm blue-indigo accent
+const ACCENT_SOFT: u32 = 0x1F2842; // Soft active selection fill
+const TEXT_PRIMARY: u32 = 0xE1E4EC;// High-emphasis text (no harsh #FFFFFF)
+const TEXT_MUTED: u32 = 0x9099AD;  // Secondary UI labels
+const TEXT_DIM: u32 = 0x5E6679;    // Line numbers & subtle metadata
+const OK_GREEN: u32 = 0x34D399;
+const ERR_RED: u32 = 0xF87171;
+const PAPER: u32 = 0xFFFFFF;       // PDF page sheet only
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BottomTab {
+    Diagnostics,
+    Snapshots,
+    Git,
+    Agent,
+}
+
+struct OpenLatexDesktop {
+    root: PathBuf,
+    project_name: String,
+    main_tex: String,
+    engine: String,
+    files: Vec<FileEntry>,
+    active_file: Option<String>,
+    source_text: String,
+    status_text: String,
+    compiling: bool,
+    last_compile: Option<CompileResult>,
+    snapshots: Vec<SnapshotMeta>,
+    git_history: GitHistory,
+    bottom_tab: BottomTab,
+    compile_rx: Option<mpsc::Receiver<CompileResult>>,
+    // Pure-Rust embedded PDF preview (hayro)
+    pdf_page: usize,
+    pdf_total_pages: usize,
+    pdf_scale: f32,
+    pdf_preview_png: Option<PathBuf>,
+    pdf_render_gen: u64,
+    pdf_error: Option<String>,
+    // Embedded Alacritty terminal (same engine as Zed & Alacritty)
+    agents: Vec<AgentInfo>,
+    selected_agent: String,
+    agent_status: String,
+    terminal: Option<AlacrittySession>,
+    agent_dirty: Arc<AtomicBool>,
+    terminal_focus: FocusHandle,
+}
+
+impl OpenLatexDesktop {
+    fn new(root: PathBuf, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let root = fs::canonicalize(&root).unwrap_or(root);
+        let _ = recent::record_recent(&root);
+        let project_name = root
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| root.display().to_string());
+        let main_tex = project::find_main_tex(&root);
+        let files = project::list_files(&root).unwrap_or_default();
+        let active_file = files
+            .iter()
+            .find(|f| f.path == main_tex)
+            .or_else(|| files.first())
+            .map(|f| f.path.clone());
+        let source_text = active_file
+            .as_deref()
+            .and_then(|p| project::read_text_file(&root, p).ok())
+            .unwrap_or_default();
+        let snaps = snapshots::list_snapshots(&root).unwrap_or_default();
+        let git_history = snapshots::git_history(&root);
+        let doctor = compiler::doctor();
+        let engine_label = if doctor.tectonic_path.is_some() {
+            "tectonic".to_string()
+        } else if doctor.pdflatex_path.is_some() {
+            "pdflatex".to_string()
+        } else if doctor.xelatex_path.is_some() {
+            "xelatex".to_string()
+        } else if doctor.lualatex_path.is_some() {
+            "lualatex".to_string()
+        } else {
+            "no engine".to_string()
+        };
+
+        let agents: Vec<AgentInfo> = mcp_install::detect_installed_agents()
+            .into_iter()
+            .filter(|a| a.kind == "cli")
+            .collect();
+        let selected_agent = agents
+            .first()
+            .map(|a| a.id.clone())
+            .unwrap_or_else(|| "shell".to_string());
+
+        let terminal_focus = cx.focus_handle();
+
+        // Live repaint loop: whenever the PTY reader or compiler produces output, refresh UI immediately
+        let dirty_flag = Arc::new(AtomicBool::new(false));
+        let poll_dirty = dirty_flag.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                let has_pty = poll_dirty.swap(false, Ordering::SeqCst);
+                let ok = this.update(cx, |app, cx| {
+                    let was_compiling = app.compiling;
+                    app.poll_compile();
+                    if has_pty || (was_compiling && !app.compiling) {
+                        cx.notify();
+                    }
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        let mut app = Self {
+            root,
+            project_name,
+            main_tex,
+            engine: "auto".to_string(),
+            files,
+            active_file,
+            source_text,
+            status_text: format!("Ready ({engine_label})"),
+            compiling: false,
+            last_compile: None,
+            snapshots: snaps,
+            git_history,
+            bottom_tab: BottomTab::Diagnostics,
+            compile_rx: None,
+            pdf_page: 0,
+            pdf_total_pages: 0,
+            pdf_scale: 1.5,
+            pdf_preview_png: None,
+            pdf_render_gen: 0,
+            pdf_error: None,
+            agents,
+            selected_agent,
+            agent_status: "Stopped · Click Start Terminal to launch inside app".to_string(),
+            terminal: None,
+            agent_dirty: dirty_flag,
+            terminal_focus,
+        };
+        app.render_pdf_page();
+        app
+    }
+
+    fn install_mcp_all(&mut self) {
+        match mcp_install::install_mcp_config(&self.root, "all") {
+            Ok(paths) => {
+                self.agent_status = format!("MCP installed ({} config files updated)", paths.len());
+            }
+            Err(e) => {
+                self.agent_status = format!("MCP install error: {e}");
+            }
+        }
+    }
+
+    fn open_real_terminal(&mut self) {
+        if self.selected_agent == "shell" {
+            let abs = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
+            #[cfg(target_os = "windows")]
+            {
+                let script = format!(
+                    "Set-Location '{}'",
+                    abs.display().to_string().replace('\'', "''")
+                );
+                let _ = std::process::Command::new("cmd")
+                    .args(["/C", "start", "Open-LaTeX Shell", "powershell", "-NoExit", "-Command", &script])
+                    .spawn();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let script = format!("tell application \"Terminal\" to do script \"cd '{}'\"", abs.display());
+                let _ = std::process::Command::new("osascript").args(["-e", &script]).spawn();
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let _ = std::process::Command::new("x-terminal-emulator")
+                    .current_dir(&abs)
+                    .spawn();
+            }
+            self.agent_status = format!("Opened real terminal in {}", abs.display());
+            return;
+        }
+        match mcp_install::launch_agent(&self.selected_agent, &self.root) {
+            Ok(msg) => self.agent_status = msg,
+            Err(e) => self.agent_status = format!("Launch error: {e}"),
+        }
+    }
+
+    fn start_agent(&mut self) {
+        self.stop_agent();
+        let program = if self.selected_agent == "shell" {
+            None
+        } else {
+            Some(
+                self.agents
+                    .iter()
+                    .find(|a| a.id == self.selected_agent)
+                    .map(|a| a.path.clone())
+                    .unwrap_or_else(|| self.selected_agent.clone()),
+            )
+        };
+        match AlacrittySession::spawn(program, &self.root, 120, 20, self.agent_dirty.clone()) {
+            Ok(session) => {
+                self.terminal = Some(session);
+                self.agent_status = format!(
+                    "Running: {} (Alacritty ConPTY · click & type directly)",
+                    self.selected_agent
+                );
+            }
+            Err(e) => {
+                self.agent_status = format!("Failed to start '{}': {e}", self.selected_agent);
+            }
+        }
+    }
+
+    fn write_pty_bytes(&self, bytes: &[u8]) {
+        if let Some(session) = &self.terminal {
+            session.write_bytes(bytes.to_vec());
+        }
+    }
+
+    fn handle_terminal_key(&mut self, event: &KeyDownEvent) {
+        let keystroke = &event.keystroke;
+        let key = keystroke.key.as_str();
+        if keystroke.modifiers.control && key.len() == 1 {
+            let ch = key.as_bytes()[0].to_ascii_lowercase();
+            if ch.is_ascii_lowercase() {
+                let ctrl = [ch - b'a' + 1];
+                self.write_pty_bytes(&ctrl);
+                return;
+            }
+        }
+        let bytes: Option<&[u8]> = match key {
+            "enter" => Some(b"\r"),
+            "backspace" => Some(b"\x7f"),
+            "tab" => Some(b"\t"),
+            "escape" => Some(b"\x1b"),
+            "up" => Some(b"\x1b[A"),
+            "down" => Some(b"\x1b[B"),
+            "right" => Some(b"\x1b[C"),
+            "left" => Some(b"\x1b[D"),
+            "home" => Some(b"\x1b[H"),
+            "end" => Some(b"\x1b[F"),
+            "delete" => Some(b"\x1b[3~"),
+            "pageup" => Some(b"\x1b[5~"),
+            "pagedown" => Some(b"\x1b[6~"),
+            "space" => Some(b" "),
+            _ => None,
+        };
+        if let Some(b) = bytes {
+            self.write_pty_bytes(b);
+        } else if let Some(ch) = &keystroke.key_char {
+            self.write_pty_bytes(ch.as_bytes());
+        } else if key.len() == 1 {
+            self.write_pty_bytes(key.as_bytes());
+        }
+    }
+
+    fn stop_agent(&mut self) {
+        if let Some(session) = self.terminal.take() {
+            session.shutdown();
+        }
+        self.agent_status = "Stopped".to_string();
+    }
+
+    fn render_pdf_page(&mut self) {
+        let pdf_path = project::output_pdf_path(&self.root, &self.main_tex);
+        if !pdf_path.exists() {
+            self.pdf_preview_png = None;
+            self.pdf_total_pages = 0;
+            self.pdf_error = None;
+            return;
+        }
+        let bytes = match fs::read(&pdf_path) {
+            Ok(b) => b,
+            Err(e) => {
+                self.pdf_error = Some(format!("Failed to read PDF: {e}"));
+                return;
+            }
+        };
+        let pdf = match Pdf::new(bytes) {
+            Ok(p) => p,
+            Err(_) => {
+                self.pdf_error = Some("Failed to parse PDF bytes.".to_string());
+                return;
+            }
+        };
+        let pages = pdf.pages();
+        self.pdf_total_pages = pages.len();
+        if pages.is_empty() {
+            self.pdf_preview_png = None;
+            return;
+        }
+        if self.pdf_page >= pages.len() {
+            self.pdf_page = pages.len() - 1;
+        }
+
+        let cache = RenderCache::new();
+        let interpreter_settings = InterpreterSettings::default();
+        let render_settings = RenderSettings::default();
+        let pixmap_settings = PixmapSettings {
+            x_scale: self.pdf_scale,
+            y_scale: self.pdf_scale,
+            bg_color: WHITE,
+        };
+        let rendered = hayro_render(
+            &pages[self.pdf_page],
+            &cache,
+            &interpreter_settings,
+            &render_settings,
+            &pixmap_settings,
+        );
+        let png = match rendered.into_png() {
+            Ok(p) => p,
+            Err(e) => {
+                self.pdf_error = Some(format!("PNG encode error: {e}"));
+                return;
+            }
+        };
+
+        let preview_dir = self.root.join(".open-latex").join("gui-preview");
+        let _ = fs::create_dir_all(&preview_dir);
+        if let Some(old) = self.pdf_preview_png.take() {
+            let _ = fs::remove_file(old);
+        }
+        self.pdf_render_gen += 1;
+        let out_png = preview_dir.join(format!("page-{}-{}.png", self.pdf_page + 1, self.pdf_render_gen));
+        match fs::write(&out_png, png) {
+            Ok(()) => {
+                self.pdf_preview_png = Some(out_png);
+                self.pdf_error = None;
+            }
+            Err(e) => {
+                self.pdf_error = Some(format!("Failed to write preview PNG: {e}"));
+            }
+        }
+    }
+
+    fn open_file(&mut self, rel_path: String) {
+        if let Ok(content) = project::read_text_file(&self.root, &rel_path) {
+            self.active_file = Some(rel_path.clone());
+            self.source_text = content;
+            self.status_text = format!("Opened {rel_path}");
+        }
+    }
+
+    fn reload_project_meta(&mut self) {
+        self.files = project::list_files(&self.root).unwrap_or_default();
+        self.snapshots = snapshots::list_snapshots(&self.root).unwrap_or_default();
+        self.git_history = snapshots::git_history(&self.root);
+    }
+
+    fn start_compile(&mut self) {
+        if self.compiling {
+            return;
+        }
+        self.compiling = true;
+        self.status_text = "Typesetting...".to_string();
+        let (tx, rx) = mpsc::channel();
+        self.compile_rx = Some(rx);
+        let root = self.root.clone();
+        let main_tex = self.main_tex.clone();
+        let engine = self.engine.clone();
+        std::thread::spawn(move || {
+            let res = compiler::compile_project(&root, Some(&main_tex), &engine);
+            let _ = tx.send(res);
+        });
+    }
+
+    fn poll_compile(&mut self) {
+        if let Some(rx) = &self.compile_rx {
+            if let Ok(res) = rx.try_recv() {
+                self.compiling = false;
+                self.status_text = if res.ok {
+                    format!("Typeset cleanly in {} ms ({})", res.duration_ms, res.engine)
+                } else {
+                    format!("Compile failed ({} diagnostics)", res.diagnostics.len())
+                };
+                self.last_compile = Some(res);
+                self.compile_rx = None;
+                self.reload_project_meta();
+                self.render_pdf_page();
+            }
+        }
+    }
+
+    fn open_pdf_external(&self) {
+        let pdf = project::output_pdf_path(&self.root, &self.main_tex);
+        if !pdf.exists() {
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &pdf.to_string_lossy()])
+            .spawn();
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("open").arg(&pdf).spawn();
+        #[cfg(target_os = "linux")]
+        let _ = std::process::Command::new("xdg-open").arg(&pdf).spawn();
+    }
+
+    fn render_header(&self) -> impl IntoElement {
+        // Dedicated slim 34px TitleBar: icon + app name + description + centered project pill + OS controls
+        TitleBar::new()
+            .bg(rgb(BG_CHROME))
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .pr_4()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            // App icon mark (uses generated PNG if staged)
+                            .child(
+                                div()
+                                    .w(px(20.0))
+                                    .h(px(20.0))
+                                    .rounded_md()
+                                    .overflow_hidden()
+                                    .bg(rgb(ACCENT_SOFT))
+                                    .border_1()
+                                    .border_color(rgb(ACCENT))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(self.render_icon_mark()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child("Open-LaTeX"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child("Local LaTeX Studio & Agent IDE"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .px_3()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(rgb(BG_CANVAS))
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .text_color(rgb(TEXT_MUTED))
+                            .child(self.project_name.clone()),
+                    ),
+            )
+    }
+
+    fn render_icon_mark(&self) -> impl IntoElement {
+        let icon_path = std::env::temp_dir().join("open-latex-app-icon.jpg");
+        if !icon_path.exists() {
+            let _ = fs::write(&icon_path, APP_ICON_BYTES);
+        }
+        img(icon_path).size_full().into_any_element()
+    }
+
+    fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        // Dedicated 40px action strip below TitleBar on a strict 4pt/8pt grid (no cramping near close button)
+        div()
+            .h(px(40.0))
+            .px_4()
+            .flex()
+            .items_center()
+            .justify_between()
+            .bg(rgb(BG_SURFACE))
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(8.0))
+                            .h(px(8.0))
+                            .rounded_full()
+                            .bg(rgb(if self.compiling { ACCENT } else { OK_GREEN })),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(TEXT_MUTED))
+                            .child(if self.compiling {
+                                "Typesetting with Tectonic..."
+                            } else {
+                                "Workspace Ready"
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Button::new("refresh-btn")
+                            .label("Refresh")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.reload_project_meta();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("open-pdf-btn")
+                            .label("External PDF")
+                            .on_click(cx.listener(|this, _, _, _| {
+                                this.open_pdf_external();
+                            })),
+                    )
+                    .child(
+                        Button::new("compile-btn")
+                            .primary()
+                            .label(if self.compiling { "Compiling..." } else { "Compile" })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.start_compile();
+                                cx.notify();
+                            })),
+                    ),
+            )
+    }
+
+    fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let active = self.active_file.clone();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .bg(rgb(BG_SURFACE))
+            .border_r_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_1()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(TEXT_MUTED))
+                            .child("EXPLORER"),
+                    )
+                    .child(
+                        div()
+                            .px_1p5()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(rgb(BG_ACTIVE))
+                            .text_xs()
+                            .text_color(rgb(TEXT_DIM))
+                            .child(format!("{}", self.files.len())),
+                    ),
+            )
+            .child(
+                div().flex().flex_col().gap_1().children(
+                    self.files.iter().enumerate().map(|(idx, f)| {
+                        let is_active = active.as_deref() == Some(f.path.as_str());
+                        let path = f.path.clone();
+                        div()
+                            .id(("file-row", idx))
+                            .cursor_pointer()
+                            .px_2p5()
+                            .py_1p5()
+                            .rounded_md()
+                            .bg(rgb(if is_active { ACCENT_SOFT } else { BG_SURFACE }))
+                            .border_1()
+                            .border_color(rgb(if is_active { ACCENT } else { BG_SURFACE }))
+                            .text_xs()
+                            .font_weight(if is_active {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_color(rgb(if is_active { TEXT_PRIMARY } else { TEXT_MUTED }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_file(path.clone());
+                                cx.notify();
+                            }))
+                            .child(f.path.clone())
+                    }),
+                ),
+            )
+    }
+
+    fn render_editor(&self) -> impl IntoElement {
+        let title = self
+            .active_file
+            .clone()
+            .unwrap_or_else(|| "No file selected".to_string());
+        let preview_lines: Vec<(usize, String)> = self
+            .source_text
+            .lines()
+            .take(55)
+            .enumerate()
+            .map(|(i, l)| (i + 1, l.to_string()))
+            .collect();
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(BG_CANVAS))
+            .border_r_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_4()
+                    .py_2()
+                    .bg(rgb(BG_CHROME))
+                    .border_b_1()
+                    .border_color(rgb(BORDER))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(TEXT_PRIMARY))
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(TEXT_DIM))
+                            .child(format!("{} lines · UTF-8", self.source_text.lines().count())),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .p_3()
+                    .gap_0p5()
+                    .overflow_hidden()
+                    .children(preview_lines.into_iter().map(|(ln, text)| {
+                        div()
+                            .flex()
+                            .gap_3()
+                            .text_xs()
+                            .child(
+                                div()
+                                    .w(px(30.0))
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child(format!("{ln:>3}")),
+                            )
+                            .child(div().text_color(rgb(TEXT_PRIMARY)).child(text))
+                    })),
+            )
+    }
+
+    fn render_proof_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let pdf = project::output_pdf_path(&self.root, &self.main_tex);
+        let pdf_exists = pdf.exists();
+        let compile_badge = match &self.last_compile {
+            Some(c) if c.ok => format!("{} ms", c.duration_ms),
+            Some(_) => "Error".to_string(),
+            None if pdf_exists => format!("{} / {}", self.pdf_page + 1, self.pdf_total_pages.max(1)),
+            None => "Pending".to_string(),
+        };
+        let preview_path = self.pdf_preview_png.clone();
+        let page_num = self.pdf_page;
+        let total = self.pdf_total_pages;
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(BG_SURFACE))
+            .p_3()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("PREVIEW"),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_full()
+                                    .bg(rgb(BG_ACTIVE))
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(if pdf_exists { OK_GREEN } else { ERR_RED }))
+                                    .child(compile_badge),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                Button::new("pdf-prev-btn")
+                                    .label("<")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if page_num > 0 {
+                                            this.pdf_page -= 1;
+                                            this.render_pdf_page();
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(format!("{}/{}", if total > 0 { page_num + 1 } else { 0 }, total)),
+                            )
+                            .child(
+                                Button::new("pdf-next-btn")
+                                    .label(">")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if page_num + 1 < total {
+                                            this.pdf_page += 1;
+                                            this.render_pdf_page();
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child(
+                                Button::new("pdf-zoom-out-btn")
+                                    .label("-")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pdf_scale = (this.pdf_scale - 0.25).max(0.75);
+                                        this.render_pdf_page();
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("pdf-zoom-in-btn")
+                                    .label("+")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pdf_scale = (this.pdf_scale + 0.25).min(3.0);
+                                        this.render_pdf_page();
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .bg(rgb(if preview_path.is_some() { PAPER } else { BG_CANVAS }))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .child(if let Some(path) = preview_path {
+                        div()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .p_2()
+                            .child(img(path).size_full())
+                    } else if let Some(err) = &self.pdf_error {
+                        div()
+                            .p_4()
+                            .text_xs()
+                            .text_color(rgb(ERR_RED))
+                            .child(err.clone())
+                    } else {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_2()
+                            .p_5()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(TEXT_PRIMARY))
+                                    .child(SharedString::from("No PDF Yet")),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Click Compile to render right here."),
+                            )
+                    }),
+            )
+    }
+
+    fn render_bottom_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let diag_count = self
+            .last_compile
+            .as_ref()
+            .map(|c| c.diagnostics.len())
+            .unwrap_or(0);
+
+        let body_text = match self.bottom_tab {
+            BottomTab::Diagnostics => {
+                if let Some(c) = &self.last_compile {
+                    if c.diagnostics.is_empty() {
+                        format!("Typeset cleanly in {} ms ({}).", c.duration_ms, c.engine)
+                    } else {
+                        c.diagnostics
+                            .iter()
+                            .take(4)
+                            .map(|d| format!("[{}] {}", d.severity, d.message))
+                            .collect::<Vec<_>>()
+                            .join("  |  ")
+                    }
+                } else {
+                    self.status_text.clone()
+                }
+            }
+            BottomTab::Snapshots => {
+                if self.snapshots.is_empty() {
+                    "No snapshots yet.".to_string()
+                } else {
+                    self.snapshots
+                        .iter()
+                        .take(4)
+                        .map(|s| format!("{} ({})", s.path, s.reason))
+                        .collect::<Vec<_>>()
+                        .join("  ·  ")
+                }
+            }
+            BottomTab::Git => {
+                if !self.git_history.is_repo {
+                    "Not a git repository.".to_string()
+                } else {
+                    let branch = self
+                        .git_history
+                        .branch
+                        .clone()
+                        .unwrap_or_else(|| "HEAD".to_string());
+                    let latest = self
+                        .git_history
+                        .commits
+                        .first()
+                        .map(|c| format!("{} {}", c.hash, c.subject))
+                        .unwrap_or_else(|| "no commits".to_string());
+                    format!("branch {branch} · {latest}")
+                }
+            }
+            BottomTab::Agent => String::new(),
+        };
+
+        let term_running = self
+            .terminal
+            .as_ref()
+            .map(|t| !t.exited.load(Ordering::SeqCst))
+            .unwrap_or(false);
+
+        let tabs = [
+            (BottomTab::Diagnostics, format!("Problems ({diag_count})")),
+            (
+                BottomTab::Snapshots,
+                format!("Snapshots ({})", self.snapshots.len()),
+            ),
+            (BottomTab::Git, "Git".to_string()),
+            (
+                BottomTab::Agent,
+                if term_running {
+                    "Terminal ●".to_string()
+                } else {
+                    "Terminal".to_string()
+                },
+            ),
+        ];
+
+        let panel_body = if self.bottom_tab == BottomTab::Agent {
+            let mut choices: Vec<(String, String)> = self
+                .agents
+                .iter()
+                .map(|a| (a.id.clone(), a.id.clone()))
+                .collect();
+            choices.push(("shell".to_string(), "Shell".to_string()));
+            let styled_rows = self
+                .terminal
+                .as_ref()
+                .map(|t| t.snapshot_rows(term_running))
+                .unwrap_or_default();
+            let term_focus = self.terminal_focus.clone();
+            let status_fallback = self.agent_status.clone();
+            let has_content = !styled_rows.is_empty()
+                && styled_rows.iter().any(|r| !r.is_empty());
+
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div().flex().items_center().gap_1p5().children(
+                                choices.into_iter().enumerate().map(|(idx, (id, label))| {
+                                    let is_sel = self.selected_agent == id;
+                                    div()
+                                        .id(("agent-choice", idx))
+                                        .cursor_pointer()
+                                        .px_2p5()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .bg(rgb(if is_sel { ACCENT_SOFT } else { BG_SURFACE }))
+                                        .border_1()
+                                        .border_color(rgb(if is_sel { ACCENT } else { BORDER }))
+                                        .text_xs()
+                                        .text_color(rgb(if is_sel { TEXT_PRIMARY } else { TEXT_MUTED }))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.selected_agent = id.clone();
+                                            cx.notify();
+                                        }))
+                                        .child(label)
+                                }),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("agent-mcp-btn")
+                                        .label("Install MCP")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.install_mcp_all();
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("agent-start-btn")
+                                        .primary()
+                                        .label(if term_running { "Restart" } else { "Start Terminal" })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.start_agent();
+                                            this.terminal_focus.focus(window, cx);
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("agent-real-term-btn")
+                                        .label("Pop Out")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.open_real_terminal();
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("agent-stop-btn")
+                                        .label("Stop")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.stop_agent();
+                                            cx.notify();
+                                        })),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("agent-terminal-surface")
+                        .track_focus(&term_focus)
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(terminal_view::TERM_BG))
+                        .border_1()
+                        .border_color(rgb(if term_running { ACCENT } else { BORDER }))
+                        .overflow_hidden()
+                        .cursor_text()
+                        .font_family("Consolas")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.terminal_focus.focus(window, cx);
+                        }))
+                        .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                            if let Some(t) = &this.terminal {
+                                let lines = match ev.delta {
+                                    ScrollDelta::Lines(p) => p.y.round() as i32,
+                                    ScrollDelta::Pixels(p) => (p.y / px(16.0)).round() as i32,
+                                };
+                                if lines != 0 {
+                                    t.scroll(lines);
+                                    cx.notify();
+                                }
+                            }
+                        }))
+                        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                            if this.terminal.is_some() {
+                                this.handle_terminal_key(ev);
+                                cx.notify();
+                            }
+                        }))
+                        .child(if !has_content {
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child(status_fallback)
+                                .into_any_element()
+                        } else {
+                            let max_rows = 24usize;
+                            let start = styled_rows.len().saturating_sub(max_rows);
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .justify_end()
+                                .children(styled_rows[start..].iter().map(|runs| {
+                                    if runs.is_empty() {
+                                        div()
+                                            .h(px(16.0))
+                                            .text_xs()
+                                            .child(" ")
+                                            .into_any_element()
+                                    } else {
+                                        div()
+                                            .flex()
+                                            .h(px(16.0))
+                                            .items_center()
+                                            .whitespace_nowrap()
+                                            .children(runs.iter().map(|run| {
+                                                let mut el = div()
+                                                    .text_xs()
+                                                    .text_color(rgb(run.fg))
+                                                    .whitespace_nowrap();
+                                                if run.bg != terminal_view::TERM_BG {
+                                                    el = el.bg(rgb(run.bg));
+                                                }
+                                                if run.bold {
+                                                    el = el.font_weight(FontWeight::BOLD);
+                                                }
+                                                el.child(run.text.clone())
+                                            }))
+                                            .into_any_element()
+                                    }
+                                }))
+                                .into_any_element()
+                        }),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .text_xs()
+                .text_color(rgb(TEXT_MUTED))
+                .child(body_text)
+                .into_any_element()
+        };
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .px_4()
+            .py_2()
+            .bg(rgb(BG_CHROME))
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div().flex().items_center().gap_2().children(
+                            tabs.into_iter().enumerate().map(|(idx, (tab, label))| {
+                                let active = self.bottom_tab == tab;
+                                div()
+                                    .id(("bottom-tab", idx))
+                                    .cursor_pointer()
+                                    .px_2p5()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(if active { ACCENT_SOFT } else { BG_CHROME }))
+                                    .border_1()
+                                    .border_color(rgb(if active { ACCENT } else { BG_CHROME }))
+                                    .text_xs()
+                                    .font_weight(if active {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.bottom_tab = tab;
+                                        cx.notify();
+                                    }))
+                                    .child(label)
+                            }),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(TEXT_DIM))
+                            .child(self.agent_status.clone()),
+                    ),
+            )
+            .child(panel_body)
+    }
+}
+
+impl Render for OpenLatexDesktop {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.poll_compile();
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(rgb(BG_CANVAS))
+            .child(self.render_header())
+            .child(self.render_toolbar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .overflow_hidden()
+                    .child(
+                        v_resizable("workspace-vsplit")
+                            .child(
+                                resizable_panel()
+                                    .size_range(px(220.0)..gpui_kit::Pixels::MAX)
+                                    .child(
+                                        h_resizable("main-split")
+                                            .child(
+                                                resizable_panel()
+                                                    .size(px(220.0))
+                                                    .size_range(px(140.0)..px(420.0))
+                                                    .child(self.render_sidebar(cx)),
+                                            )
+                                            .child(
+                                                resizable_panel()
+                                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                                    .child(self.render_editor()),
+                                            )
+                                            .child(
+                                                resizable_panel()
+                                                    .size(px(480.0))
+                                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                                    .child(self.render_proof_pane(cx)),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                resizable_panel()
+                                    .size(px(300.0))
+                                    .size_range(px(96.0)..px(680.0))
+                                    .child(self.render_bottom_panel(cx)),
+                            ),
+                    ),
+            )
+    }
+}
+
+fn main() {
+    let root = std::env::args()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            Theme::change(ThemeMode::Dark, None, cx);
+            let bounds = WindowBounds::Windowed(gpui_kit::Bounds::centered(
+                None,
+                size(px(1360.0), px(860.0)),
+                cx,
+            ));
+            let mut titlebar = TitleBar::title_bar_options();
+            titlebar.title = Some(SharedString::from("Open-LaTeX — Local LaTeX Studio"));
+            let options = WindowOptions {
+                window_bounds: Some(bounds),
+                titlebar: Some(titlebar),
+                app_owns_titlebar_drag: true,
+                ..Default::default()
+            };
+            let proj_root = root.clone();
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| OpenLatexDesktop::new(proj_root, window, cx))
+            })
+            .detach_and_log_err(cx);
+        });
+}

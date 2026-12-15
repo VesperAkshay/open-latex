@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  A fast, local-first LaTeX studio built in <strong>Rust</strong> for resumes, papers, and mathematical equations — with <strong>PDF-to-LaTeX visual cloning</strong>, an <strong>embedded coding-agent terminal</strong>, and <strong>built-in MCP support</strong> for any local coding agent.
+  A fast, local-first LaTeX studio built in <strong>Rust</strong> — available as a <strong>native pure-Rust Desktop App (GPUI)</strong>, a <strong>live local Web Studio</strong>, and a <strong>CLI + MCP server</strong> for any local coding agent.
 </p>
 
 <p align="center">
@@ -19,6 +19,17 @@
 <p align="center">
   <img src="docs/workflow.svg" alt="open-latex architecture and agent workflow diagram" width="100%" />
 </p>
+
+## Two Ways to Run
+
+- **Native Desktop App (`open-latex-gui`)** — 100% pure Rust (zero WebView/Electron/Node.js) powered by **GPUI (`0.3.0`) + `gpui-component` (`1.0.0`)**:
+  - Custom frameless dark IDE TitleBar (app icon, title, description, project badge, OS minimize/maximize/close, taskbar tooltip & embedded Windows `.ico`).
+  - **Tiered dark Antigravity-inspired design** on a strict 4pt/8pt spatial grid.
+  - **Smoothly resizable** Explorer, Editor, Preview, and bottom panels (`h_resizable` / `v_resizable`).
+  - **Built-in pure-Rust PDF viewer (`hayro`)** — page navigation, zoom, and auto-refresh on compile (no Poppler or external viewer needed).
+  - **Real embedded terminal (`alacritty_terminal`)** — same pure-Rust terminal engine as Zed & Alacritty (16/256/TrueColor ANSI, bold, inverse video, alternate screen buffer, block cursor, scrollback) to run `agy`, `claude`, `codex`, `gemini`, `opencode`, `aider`, or your shell right inside the app, plus a **`Pop Out`** button for a separate OS window.
+  - **One-click `Install MCP`** button right inside the Terminal tab.
+- **CLI + Local Web Studio (`open-latex`)** — self-contained single Rust binary with offline vendored `PDF.js`, `KaTeX` (all 20 `.woff2` fonts), `xterm.js`, local fonts, native `.synctex.gz` parser, snapshot LCS diffing, Git history tab, live multi-project switcher, and 10 stdio MCP tools.
 
 ## Features
 
@@ -63,8 +74,11 @@ open-latex doctor
 open-latex init my-resume --template resume
 cd my-resume
 
-# Launch the live local studio (auto-opens browser)
+# Launch the live local web studio (auto-opens browser)
 open-latex serve
+
+# Launch the pure-Rust native GPUI desktop app
+cargo run -p open-latex-gui -- path/to/your-project
 
 # Compile from CLI (JSON-friendly for coding agents)
 open-latex build --json
@@ -86,7 +100,7 @@ cargo test
 cargo build --release
 ```
 
-Tagging a release (`git tag v0.1.0 && git push origin v0.1.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish precompiled binaries for Windows (`x86_64`), Linux (`x86_64`), and macOS (`arm64` / `x86_64`).
+Tagging a release (`git tag v0.3.0 && git push origin v0.3.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish precompiled binaries for Windows (`x86_64`), Linux (`x86_64`), and macOS (`arm64` / `x86_64`).
 
 ## Poster
 

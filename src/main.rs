@@ -1,15 +1,6 @@
-mod clone_pdf;
-mod compiler;
-mod diff_pdf;
-mod mcp;
-mod mcp_install;
-mod project;
-mod recent;
-mod server;
-mod snapshots;
-mod synctex;
-mod templates;
-mod terminal;
+use open_latex::{
+    clone_pdf, compiler, diff_pdf, mcp, mcp_install, project, server, templates,
+};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
