@@ -14,6 +14,13 @@
   <sub>Real screenshot of <code>open-latex serve</code> running locally — <code>Typeset cleanly in 657 ms (tectonic)</code> with zero CDN requests.</sub>
 </p>
 
+<p align="center">
+  <a href="https://vesperakshay.github.io/open-latex/"><strong>Website</strong></a> ·
+  <a href="https://github.com/VesperAkshay/open-latex/releases/tag/v0.3.1"><strong>Download v0.3.1</strong></a> ·
+  <a href="https://vesperakshay.github.io/open-latex/downloads.html"><strong>All Platforms</strong></a> ·
+  <a href="https://vesperakshay.github.io/open-latex/terms.html"><strong>Terms &amp; Privacy</strong></a>
+</p>
+
 ## Architecture
 
 <p align="center">
@@ -93,6 +100,14 @@ open-latex diff .open-latex/import/reference.pdf build/main.pdf --page 1 --out d
 open-latex mcp-install --target all
 ```
 
+## Website (GitHub Pages)
+
+The self-contained static product site lives in [website/](website/) (Home, Downloads, Terms & Privacy, branded loading screen, poster, real app screenshot, and local fonts).
+
+1. Go to **GitHub → Settings → Pages**.
+2. Under **Build and deployment → Source**, select **GitHub Actions**.
+3. Push to `main` — [.github/workflows/pages.yml](.github/workflows/pages.yml) deploys `website/` automatically to **`https://vesperakshay.github.io/open-latex/`**.
+
 ## Development
 
 ```bash
@@ -100,7 +115,7 @@ cargo test
 cargo build --release
 ```
 
-Tagging a release (`git tag v0.3.0 && git push origin v0.3.0`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish precompiled binaries for Windows (`x86_64`), Linux (`x86_64`), and macOS (`arm64` / `x86_64`).
+Tagging a release (`git tag v0.3.1 && git push origin v0.3.1`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) to build and publish **both** `open-latex` (CLI + Web Studio) and `open-latex-gui` (direct Windows `.exe` + macOS/Linux `.tar.gz` archives).
 
 ## Poster
 

@@ -5386,7 +5386,7 @@ dependencies = [
 
 [[package]]
 name = "open-latex"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -5406,7 +5406,7 @@ dependencies = [
 
 [[package]]
 name = "open-latex-gui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "alacritty_terminal",
  "gpui-kit",
