@@ -2,8 +2,9 @@ use std::fs;
 
 use gpui_kit::component::button::Button;
 use gpui_kit::{
-    div, img, rgb, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _,
+    div, img, px, rgb, Context, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _,
+    Styled as _,
 };
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
@@ -188,6 +189,9 @@ impl OpenLatexDesktop {
         let preview_path = self.pdf_preview_png.clone();
         let page_num = self.pdf_page;
         let total = self.pdf_total_pages;
+        let zoom_pct = (self.pdf_scale * 100.0).round() as u32;
+        let sheet_w = (self.pdf_page_pt_w as f32 * self.pdf_scale * 0.72).max(160.0);
+        let sheet_h = (self.pdf_page_pt_h as f32 * self.pdf_scale * 0.72).max(200.0);
 
         div()
             .size_full()
@@ -279,14 +283,29 @@ impl OpenLatexDesktop {
                             )))
                             .child(Button::new("pdf-zoom-out-btn").label("-").on_click(
                                 cx.listener(|this, _, _, cx| {
-                                    this.pdf_scale = (this.pdf_scale - 0.25).max(0.75);
+                                    this.pdf_scale = (this.pdf_scale - 0.25).max(0.5);
                                     this.render_pdf_page();
                                     cx.notify();
                                 }),
                             ))
+                            .child(
+                                div()
+                                    .id("pdf-zoom-reset")
+                                    .cursor_pointer()
+                                    .px_1p5()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pdf_scale = 1.0;
+                                        this.render_pdf_page();
+                                        cx.notify();
+                                    }))
+                                    .child(format!("{zoom_pct}%")),
+                            )
                             .child(Button::new("pdf-zoom-in-btn").label("+").on_click(
                                 cx.listener(|this, _, _, cx| {
-                                    this.pdf_scale = (this.pdf_scale + 0.25).min(3.0);
+                                    this.pdf_scale = (this.pdf_scale + 0.25).min(3.5);
                                     this.render_pdf_page();
                                     cx.notify();
                                 }),
@@ -295,29 +314,47 @@ impl OpenLatexDesktop {
             )
             .child(
                 div()
+                    .id("pdf-viewport")
                     .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
+                    .overflow_scroll()
                     .rounded_lg()
-                    .overflow_hidden()
-                    .bg(rgb(if preview_path.is_some() {
-                        PAPER
-                    } else {
-                        BG_CANVAS
-                    }))
+                    .bg(rgb(BG_CANVAS))
                     .border_1()
                     .border_color(rgb(BORDER))
+                    .p_4()
+                    .flex()
+                    .items_start()
+                    .justify_center()
+                    .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                        if ev.modifiers.control || ev.modifiers.platform {
+                            let delta = match ev.delta {
+                                ScrollDelta::Lines(p) => p.y,
+                                ScrollDelta::Pixels(p) => p.y / px(40.0),
+                            };
+                            if delta > 0.0 {
+                                this.pdf_scale = (this.pdf_scale + 0.15).min(3.5);
+                                this.render_pdf_page();
+                                cx.notify();
+                            } else if delta < 0.0 {
+                                this.pdf_scale = (this.pdf_scale - 0.15).max(0.5);
+                                this.render_pdf_page();
+                                cx.notify();
+                            }
+                        }
+                    }))
                     .child(if let Some(path) = preview_path {
                         let strips = 32usize;
                         div()
                             .relative()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .p_2()
-                            .child(img(path).size_full())
+                            .flex_shrink_0()
+                            .w(px(sheet_w))
+                            .h(px(sheet_h))
+                            .bg(rgb(PAPER))
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .rounded_sm()
+                            .overflow_hidden()
+                            .child(img(path).w(px(sheet_w)).h(px(sheet_h)))
                             .child(
                                 div()
                                     .absolute()
