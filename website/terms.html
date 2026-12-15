@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms, Privacy &amp; License — Open-LaTeX</title>
+  <meta name="description" content="Terms and Conditions, local-first Privacy Policy, MIT License, and open-source credits for Open-LaTeX." />
+  <link rel="icon" type="image/jpeg" href="assets/app-icon.jpg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="nav-wrap">
+    <nav class="nav" id="siteNav" aria-label="Main navigation">
+      <a class="nav-brand" href="index.html">
+        <img src="assets/app-icon.jpg" alt="" />
+        <span>Open-LaTeX</span>
+        <span class="nav-version">v0.3.0</span>
+      </a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
+      <div class="nav-links" id="navLinks">
+        <a href="index.html">Home</a>
+        <a href="index.html#features">Features</a>
+        <a href="index.html#install">Install</a>
+        <a href="downloads.html">Downloads</a>
+        <a href="terms.html" class="active">Terms</a>
+      </div>
+      <a class="nav-cta" href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </div>
+
+  <main class="container" style="padding-top:48px;">
+    <div class="section-header">
+      <div>
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>LEGAL · LAST UPDATED DECEMBER 2026</span>
+        </div>
+        <h1>Terms &amp; Conditions, Privacy &amp; License</h1>
+        <p>Plain-language terms for using Open-LaTeX. Short version: it is free, open-source MIT software that runs locally on your machine with zero telemetry.</p>
+      </div>
+    </div>
+
+    <article class="legal-card">
+      <h2>1. Acceptance of Terms</h2>
+      <p>By downloading, installing, or using <strong>Open-LaTeX</strong> (<code>open-latex</code> CLI, Web Studio, or <code>open-latex-gui</code> desktop application), you agree to these Terms and Conditions and the MIT License below. If you do not agree, do not use the software.</p>
+
+      <h2>2. Privacy Policy (Local-First Guarantee)</h2>
+      <ul>
+        <li><strong>Zero telemetry or analytics:</strong> Open-LaTeX does not collect usage metrics, crash reports, IP addresses, or personal data.</li>
+        <li><strong>Your files stay on your device:</strong> All <code>.tex</code> files, PDFs, snapshots, reference uploads, and recent-project lists are stored exclusively on your local filesystem (inside your project folder and <code>~/.open-latex/</code>).</li>
+        <li><strong>Optional network requests only when triggered by you:</strong>
+          <ul>
+            <li>Running <code>open-latex setup</code> downloads the Tectonic binary from official GitHub Releases.</li>
+            <li>Running <code>open-latex warmup</code> or compiling new LaTeX packages lets Tectonic fetch missing <code>.sty</code> bundles into its local cache.</li>
+            <li>Using the optional BYO Vision API clone mode sends only the PDF page you select directly to the provider you configured (Gemini, Anthropic, or OpenAI) using your own API key.</li>
+          </ul>
+        </li>
+        <li><strong>Local coding agents:</strong> Any MCP or embedded terminal session runs locally under your own OS user permissions.</li>
+      </ul>
+
+      <h2>3. User Responsibility &amp; Safety</h2>
+      <p>Open-LaTeX lets you run local shell commands and coding agents inside your project directory via the embedded terminal and MCP server. You are responsible for reviewing commands, agent edits, and backups before committing or publishing important documents.</p>
+
+      <h2>4. MIT License</h2>
+      <div class="code-block">MIT License
+
+Copyright (c) 2026 VesperAkshay
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</div>
+
+      <h2>5. Third-Party Open-Source Credits</h2>
+      <p>Open-LaTeX is made possible by these excellent open-source projects (each governed by its own respective license):</p>
+      <ul>
+        <li><strong>Tectonic</strong> — fast, self-contained TeX/LaTeX engine.</li>
+        <li><strong>GPUI &amp; gpui-component (gpui-kit)</strong> — GPU-accelerated Rust UI framework &amp; component library.</li>
+        <li><strong>hayro</strong> — pure-Rust PDF rasterizer powering the inline desktop preview.</li>
+        <li><strong>alacritty_terminal</strong> — pure-Rust terminal emulator powering the embedded desktop terminal.</li>
+        <li><strong>PDF.js, KaTeX, xterm.js</strong> — vendored locally for 100% offline Web Studio preview, math, and terminal.</li>
+        <li><strong>Plus Jakarta Sans &amp; JetBrains Mono</strong> — bundled locally for crisp UI and editor typography.</li>
+      </ul>
+
+      <h2>6. Changes &amp; Contact</h2>
+      <p>These terms may be updated in future releases via the public repository. Questions, bug reports, or security disclosures can be submitted via <a href="https://github.com/VesperAkshay/open-latex/issues" target="_blank" rel="noopener" style="color:var(--cobalt);font-weight:700;">GitHub Issues ↗</a>.</p>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="nav-brand">
+          <img src="assets/app-icon.jpg" alt="" />
+          <span>Open-LaTeX</span>
+          <span class="nav-version" style="color:#000;">v0.3.0</span>
+        </div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="downloads.html">Downloads</a>
+          <a href="terms.html">Terms &amp; Privacy</a>
+          <a href="https://github.com/VesperAkshay/open-latex" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Built in Rust by VesperAkshay · MIT License</span>
+        <span>100% local-first · zero telemetry · zero cloud uploads</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

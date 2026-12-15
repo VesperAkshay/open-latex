@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 310" role="img" aria-label="open-latex architecture workflow">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#000000"/>
+    </marker>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="rgba(0,0,0,0.12)"/>
+    </pattern>
+  </defs>
+
+  <rect x="4" y="4" width="1112" height="302" rx="24" fill="#F8FAFC" stroke="#000000" stroke-width="4"/>
+  <rect x="8" y="8" width="1104" height="294" rx="20" fill="url(#dots)"/>
+
+  <text x="34" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="800" fill="#1D42C8" letter-spacing="1.2">HOW OPEN-LATEX CONNECTS EVERYTHING</text>
+
+  <!-- Column 1: Authors & Agents -->
+  <g transform="translate(34 62)">
+    <rect x="0" y="0" width="290" height="214" rx="18" fill="#FEEF32" stroke="#000000" stroke-width="4"/>
+    <text x="20" y="34" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="900" fill="#000000">1. Edit &amp; Agents</text>
+    <rect x="20" y="52" width="250" height="36" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+    <text x="145" y="75" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#000000">Browser Editor + KaTeX</text>
+
+    <rect x="20" y="98" width="250" height="36" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+    <text x="145" y="121" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#000000">Embedded PTY Terminal</text>
+
+    <rect x="20" y="144" width="250" height="50" rx="10" fill="#1D42C8" stroke="#000000" stroke-width="2.5"/>
+    <text x="145" y="166" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#FFFFFF">Claude · agy · Codex · Cursor</text>
+    <text x="145" y="184" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#FEEF32">stdio MCP / CLI / plain files</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="328" y1="169" x2="404" y2="169" stroke="#000000" stroke-width="4" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="366" y="154" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#000000">WS / REST</text>
+
+  <!-- Column 2: Core Rust Binary -->
+  <g transform="translate(410 62)">
+    <rect x="0" y="0" width="300" height="214" rx="18" fill="#1D42C8" stroke="#000000" stroke-width="4"/>
+    <text x="20" y="34" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="900" fill="#FEEF32">2. Rust Core Server</text>
+    <rect x="20" y="52" width="260" height="36" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+    <text x="150" y="75" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#000000">axum + notify Watcher</text>
+
+    <rect x="20" y="98" width="260" height="36" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+    <text x="150" y="121" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#000000">Snapshots + LCS Diff + Git</text>
+
+    <rect x="20" y="144" width="260" height="50" rx="10" fill="#FF4E8E" stroke="#000000" stroke-width="2.5"/>
+    <text x="150" y="166" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="800" fill="#000000">Live Project Switcher</text>
+    <text x="150" y="184" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#000000">Zero CDN · embedded assets</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="714" y1="169" x2="790" y2="169" stroke="#000000" stroke-width="4" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="752" y="154" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#000000">PDF / gz</text>
+
+  <!-- Column 3: Output & Clone -->
+  <g transform="translate(796 62)">
+    <rect x="0" y="0" width="290" height="214" rx="18" fill="#18B838" stroke="#000000" stroke-width="4"/>
+    <text x="20" y="34" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="900" fill="#000000">3. Proof &amp; Clone</text>
+    <rect x="20" y="52" width="250" height="36" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+    <text x="145" y="75" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#000000">Tectonic (~20 MB cached)</text>
+
+    <rect x="20" y="98" width="250" height="36" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+    <text x="145" y="121" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#000000">PDF.js + Native synctex.gz</text>
+
+    <rect x="20" y="144" width="250" height="50" rx="10" fill="#FF6641" stroke="#000000" stroke-width="2.5"/>
+    <text x="145" y="166" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="800" fill="#000000">PDF-to-LaTeX Clone Mode</text>
+    <text x="145" y="184" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#000000">Overlay + BMP Pixel Diff</text>
+  </g>
+</svg>
