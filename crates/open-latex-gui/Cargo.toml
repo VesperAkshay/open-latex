@@ -1,6 +1,6 @@
 [package]
 name = "open-latex-gui"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Pure-Rust native desktop studio for open-latex powered by GPUI and gpui-component (gpui-kit 1.0)"
 license = "MIT"

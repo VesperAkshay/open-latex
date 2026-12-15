@@ -63,7 +63,7 @@ pub fn create_snapshot(root: &Path, rel_path: &str, reason: &str) -> Result<Opti
     fs::create_dir_all(&dir)?;
 
     let now = Utc::now();
-    let ts_slug = now.format("%Y%m%d-%H%M%S-%3f").to_string();
+    let ts_slug = now.format("%Y%m%d-%H%M%S-%6f").to_string();
     let safe_name = rel_path.replace(['/', '\\'], "__");
     let id = format!("{ts_slug}__{safe_name}");
     let body_path = dir.join(format!("{id}.bak"));
@@ -116,10 +116,11 @@ pub fn restore_snapshot(root: &Path, id: &str) -> Result<SnapshotMeta> {
         bail!("Snapshot not found: {id}");
     }
     let meta: SnapshotMeta = serde_json::from_str(&fs::read_to_string(&meta_path)?)?;
-    // Backup current file before restoring so undo itself is reversible
-    let _ = create_snapshot(root, &meta.path, "before-restore");
+    // Read snapshot content BEFORE creating the reversible "before-restore" backup
+    // so rapid consecutive snapshots can never overwrite the target snapshot.
     let content = fs::read(&body_path)
         .with_context(|| format!("Failed to read snapshot body {}", body_path.display()))?;
+    let _ = create_snapshot(root, &meta.path, "before-restore");
     let target = project::resolve_safe_path(root, &meta.path)?;
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
