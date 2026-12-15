@@ -1,22 +1,28 @@
 use std::fs;
+use std::io::{Read, Write};
+use std::num::NonZeroU16;
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use gpui_kit::TaskExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::resizable::{h_resizable, resizable_panel};
+use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::{
-    AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, WindowBounds, WindowOptions, div, img, px, rgb, size,
+    AppContext as _, Context, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, WindowBounds, WindowOptions, div, img, px, rgb, size,
 };
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, render as hayro_render};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 use open_latex::compiler::{self, CompileResult};
+use open_latex::mcp_install::{self, AgentInfo};
 use open_latex::project::{self, FileEntry};
 use open_latex::recent;
 use open_latex::snapshots::{self, GitHistory, SnapshotMeta};
@@ -43,6 +49,7 @@ enum BottomTab {
     Diagnostics,
     Snapshots,
     Git,
+    Agent,
 }
 
 struct OpenLatexDesktop {
@@ -67,10 +74,20 @@ struct OpenLatexDesktop {
     pdf_preview_png: Option<PathBuf>,
     pdf_render_gen: u64,
     pdf_error: Option<String>,
+    // Embedded CLI coding agent / PTY terminal
+    agents: Vec<AgentInfo>,
+    selected_agent: String,
+    agent_running: bool,
+    agent_status: String,
+    agent_writer: Option<Arc<Mutex<Box<dyn Write + Send>>>>,
+    agent_child: Option<Arc<Mutex<Box<dyn portable_pty::Child + Send + Sync>>>>,
+    agent_screen: Arc<Mutex<vt100::Parser>>,
+    agent_dirty: Arc<AtomicBool>,
+    terminal_focus: FocusHandle,
 }
 
 impl OpenLatexDesktop {
-    fn new(root: PathBuf) -> Self {
+    fn new(root: PathBuf, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let root = fs::canonicalize(&root).unwrap_or(root);
         let _ = recent::record_recent(&root);
         let project_name = root
@@ -103,6 +120,40 @@ impl OpenLatexDesktop {
             "no engine".to_string()
         };
 
+        let agents: Vec<AgentInfo> = mcp_install::detect_installed_agents()
+            .into_iter()
+            .filter(|a| a.kind == "cli")
+            .collect();
+        let selected_agent = agents
+            .first()
+            .map(|a| a.id.clone())
+            .unwrap_or_else(|| "shell".to_string());
+
+        let terminal_focus = cx.focus_handle();
+
+        // Live repaint loop: whenever the PTY reader or compiler produces output, refresh UI immediately
+        let dirty_flag = Arc::new(AtomicBool::new(false));
+        let poll_dirty = dirty_flag.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                let has_pty = poll_dirty.swap(false, Ordering::SeqCst);
+                let ok = this.update(cx, |app, cx| {
+                    let was_compiling = app.compiling;
+                    app.poll_compile();
+                    if has_pty || (was_compiling && !app.compiling) {
+                        cx.notify();
+                    }
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
         let mut app = Self {
             root,
             project_name,
@@ -124,9 +175,174 @@ impl OpenLatexDesktop {
             pdf_preview_png: None,
             pdf_render_gen: 0,
             pdf_error: None,
+            agents,
+            selected_agent,
+            agent_running: false,
+            agent_status: "Stopped · Click Start to launch agent or shell".to_string(),
+            agent_writer: None,
+            agent_child: None,
+            agent_screen: Arc::new(Mutex::new(vt100::Parser::new(
+                NonZeroU16::new(30).unwrap(),
+                NonZeroU16::new(120).unwrap(),
+                1000,
+            ))),
+            agent_dirty: dirty_flag,
+            terminal_focus,
         };
         app.render_pdf_page();
         app
+    }
+
+    fn install_mcp_all(&mut self) {
+        match mcp_install::install_mcp_config(&self.root, "all") {
+            Ok(paths) => {
+                self.agent_status = format!("MCP installed ({} config files updated)", paths.len());
+            }
+            Err(e) => {
+                self.agent_status = format!("MCP install error: {e}");
+            }
+        }
+    }
+
+    fn start_agent(&mut self) {
+        self.stop_agent();
+        let pty_system = native_pty_system();
+        let pair = match pty_system.openpty(PtySize {
+            rows: 30,
+            cols: 120,
+            pixel_width: 0,
+            pixel_height: 0,
+        }) {
+            Ok(p) => p,
+            Err(e) => {
+                self.agent_status = format!("PTY error: {e}");
+                return;
+            }
+        };
+
+        let mut cmd = if self.selected_agent == "shell" {
+            #[cfg(windows)]
+            {
+                CommandBuilder::new("powershell.exe")
+            }
+            #[cfg(not(windows))]
+            {
+                CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string()))
+            }
+        } else {
+            let bin = self
+                .agents
+                .iter()
+                .find(|a| a.id == self.selected_agent)
+                .map(|a| a.path.clone())
+                .unwrap_or_else(|| self.selected_agent.clone());
+            CommandBuilder::new(bin)
+        };
+        cmd.cwd(&self.root);
+
+        let child = match pair.slave.spawn_command(cmd) {
+            Ok(c) => c,
+            Err(e) => {
+                self.agent_status = format!("Failed to spawn '{}': {e}", self.selected_agent);
+                return;
+            }
+        };
+        drop(pair.slave);
+
+        let mut reader = match pair.master.try_clone_reader() {
+            Ok(r) => r,
+            Err(e) => {
+                self.agent_status = format!("PTY reader error: {e}");
+                return;
+            }
+        };
+        let writer = match pair.master.take_writer() {
+            Ok(w) => w,
+            Err(e) => {
+                self.agent_status = format!("PTY writer error: {e}");
+                return;
+            }
+        };
+
+        let screen = Arc::new(Mutex::new(vt100::Parser::new(
+            NonZeroU16::new(30).unwrap(),
+            NonZeroU16::new(120).unwrap(),
+            1000,
+        )));
+        let dirty = self.agent_dirty.clone();
+        self.agent_screen = screen.clone();
+        self.agent_writer = Some(Arc::new(Mutex::new(writer)));
+        self.agent_child = Some(Arc::new(Mutex::new(child)));
+        self.agent_running = true;
+        self.agent_status = format!("Running: {} (click terminal & type directly)", self.selected_agent);
+
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                if let Ok(mut parser) = screen.lock() {
+                    parser.process(&buf[..n]);
+                }
+                dirty.store(true, Ordering::SeqCst);
+            }
+        });
+    }
+
+    fn write_pty_bytes(&self, bytes: &[u8]) {
+        if let Some(writer) = &self.agent_writer {
+            if let Ok(mut w) = writer.lock() {
+                let _ = w.write_all(bytes);
+                let _ = w.flush();
+            }
+        }
+    }
+
+    fn handle_terminal_key(&mut self, event: &KeyDownEvent) {
+        let keystroke = &event.keystroke;
+        let key = keystroke.key.as_str();
+        if keystroke.modifiers.control && key.len() == 1 {
+            let ch = key.as_bytes()[0].to_ascii_lowercase();
+            if ch.is_ascii_lowercase() {
+                let ctrl = [ch - b'a' + 1];
+                self.write_pty_bytes(&ctrl);
+                return;
+            }
+        }
+        let bytes: Option<&[u8]> = match key {
+            "enter" => Some(b"\r"),
+            "backspace" => Some(b"\x7f"),
+            "tab" => Some(b"\t"),
+            "escape" => Some(b"\x1b"),
+            "up" => Some(b"\x1b[A"),
+            "down" => Some(b"\x1b[B"),
+            "right" => Some(b"\x1b[C"),
+            "left" => Some(b"\x1b[D"),
+            "home" => Some(b"\x1b[H"),
+            "end" => Some(b"\x1b[F"),
+            "delete" => Some(b"\x1b[3~"),
+            "space" => Some(b" "),
+            _ => None,
+        };
+        if let Some(b) = bytes {
+            self.write_pty_bytes(b);
+        } else if let Some(ch) = &keystroke.key_char {
+            self.write_pty_bytes(ch.as_bytes());
+        } else if key.len() == 1 {
+            self.write_pty_bytes(key.as_bytes());
+        }
+    }
+
+    fn stop_agent(&mut self) {
+        if let Some(child) = self.agent_child.take() {
+            if let Ok(mut c) = child.lock() {
+                let _ = c.kill();
+            }
+        }
+        self.agent_writer = None;
+        self.agent_running = false;
+        self.agent_status = "Stopped".to_string();
     }
 
     fn render_pdf_page(&mut self) {
@@ -745,6 +961,7 @@ impl OpenLatexDesktop {
                     format!("branch {branch} · {latest}")
                 }
             }
+            BottomTab::Agent => String::new(),
         };
 
         let tabs = [
@@ -754,9 +971,153 @@ impl OpenLatexDesktop {
                 format!("Snapshots ({})", self.snapshots.len()),
             ),
             (BottomTab::Git, "Git".to_string()),
+            (
+                BottomTab::Agent,
+                if self.agent_running {
+                    "Agent ●".to_string()
+                } else {
+                    "Agent".to_string()
+                },
+            ),
         ];
 
+        let panel_body = if self.bottom_tab == BottomTab::Agent {
+            let mut choices: Vec<(String, String)> = self
+                .agents
+                .iter()
+                .map(|a| (a.id.clone(), a.id.clone()))
+                .collect();
+            choices.push(("shell".to_string(), "Shell".to_string()));
+            let screen_lines: Vec<String> = self
+                .agent_screen
+                .lock()
+                .map(|p| {
+                    let contents = p.screen().contents();
+                    let raw: Vec<String> = contents.lines().map(|l| l.to_string()).collect();
+                    // Trim trailing blank rows while preserving vertical layout
+                    let mut end = raw.len();
+                    while end > 0 && raw[end - 1].trim().is_empty() {
+                        end -= 1;
+                    }
+                    if end == 0 {
+                        vec![self.agent_status.clone()]
+                    } else {
+                        raw[..end].to_vec()
+                    }
+                })
+                .unwrap_or_else(|_| vec![self.agent_status.clone()]);
+            let term_focus = self.terminal_focus.clone();
+
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div().flex().items_center().gap_1p5().children(
+                                choices.into_iter().enumerate().map(|(idx, (id, label))| {
+                                    let is_sel = self.selected_agent == id;
+                                    div()
+                                        .id(("agent-choice", idx))
+                                        .cursor_pointer()
+                                        .px_2p5()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .bg(rgb(if is_sel { ACCENT_SOFT } else { BG_SURFACE }))
+                                        .border_1()
+                                        .border_color(rgb(if is_sel { ACCENT } else { BORDER }))
+                                        .text_xs()
+                                        .text_color(rgb(if is_sel { TEXT_PRIMARY } else { TEXT_MUTED }))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.selected_agent = id.clone();
+                                            cx.notify();
+                                        }))
+                                        .child(label)
+                                }),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    Button::new("agent-mcp-btn")
+                                        .label("Install MCP")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.install_mcp_all();
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("agent-start-btn")
+                                        .primary()
+                                        .label(if self.agent_running { "Restart" } else { "Start" })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.start_agent();
+                                            this.terminal_focus.focus(window);
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("agent-stop-btn")
+                                        .label("Stop")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.stop_agent();
+                                            cx.notify();
+                                        })),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("agent-terminal-surface")
+                        .track_focus(&term_focus)
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .p_3()
+                        .gap_0p5()
+                        .rounded_md()
+                        .bg(rgb(BG_CANVAS))
+                        .border_1()
+                        .border_color(rgb(if self.agent_running { ACCENT } else { BORDER }))
+                        .overflow_hidden()
+                        .cursor_text()
+                        .on_click(cx.listener(|this, _, window, _| {
+                            this.terminal_focus.focus(window);
+                        }))
+                        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                            if this.agent_running {
+                                this.handle_terminal_key(ev);
+                                cx.notify();
+                            }
+                        }))
+                        .children(screen_lines.into_iter().map(|line| {
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_PRIMARY))
+                                .child(if line.is_empty() { " ".to_string() } else { line })
+                        })),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .text_xs()
+                .text_color(rgb(TEXT_MUTED))
+                .child(body_text)
+                .into_any_element()
+        };
+
         div()
+            .size_full()
             .flex()
             .flex_col()
             .gap_2()
@@ -766,39 +1127,46 @@ impl OpenLatexDesktop {
             .border_t_1()
             .border_color(rgb(BORDER))
             .child(
-                div().flex().items_center().gap_2().children(tabs.into_iter().enumerate().map(
-                    |(idx, (tab, label))| {
-                        let active = self.bottom_tab == tab;
-                        div()
-                            .id(("bottom-tab", idx))
-                            .cursor_pointer()
-                            .px_2p5()
-                            .py_1()
-                            .rounded_md()
-                            .bg(rgb(if active { ACCENT_SOFT } else { BG_CHROME }))
-                            .border_1()
-                            .border_color(rgb(if active { ACCENT } else { BG_CHROME }))
-                            .text_xs()
-                            .font_weight(if active {
-                                FontWeight::SEMIBOLD
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.bottom_tab = tab;
-                                cx.notify();
-                            }))
-                            .child(label)
-                    },
-                )),
-            )
-            .child(
                 div()
-                    .text_xs()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(body_text),
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div().flex().items_center().gap_2().children(
+                            tabs.into_iter().enumerate().map(|(idx, (tab, label))| {
+                                let active = self.bottom_tab == tab;
+                                div()
+                                    .id(("bottom-tab", idx))
+                                    .cursor_pointer()
+                                    .px_2p5()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(if active { ACCENT_SOFT } else { BG_CHROME }))
+                                    .border_1()
+                                    .border_color(rgb(if active { ACCENT } else { BG_CHROME }))
+                                    .text_xs()
+                                    .font_weight(if active {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(rgb(if active { TEXT_PRIMARY } else { TEXT_MUTED }))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.bottom_tab = tab;
+                                        cx.notify();
+                                    }))
+                                    .child(label)
+                            }),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(TEXT_DIM))
+                            .child(self.agent_status.clone()),
+                    ),
             )
+            .child(panel_body)
     }
 }
 
@@ -817,27 +1185,39 @@ impl Render for OpenLatexDesktop {
                     .flex_1()
                     .overflow_hidden()
                     .child(
-                        h_resizable("main-split")
+                        v_resizable("workspace-vsplit")
                             .child(
                                 resizable_panel()
-                                    .size(px(220.0))
-                                    .size_range(px(140.0)..px(420.0))
-                                    .child(self.render_sidebar(cx)),
+                                    .size_range(px(220.0)..gpui_kit::Pixels::MAX)
+                                    .child(
+                                        h_resizable("main-split")
+                                            .child(
+                                                resizable_panel()
+                                                    .size(px(220.0))
+                                                    .size_range(px(140.0)..px(420.0))
+                                                    .child(self.render_sidebar(cx)),
+                                            )
+                                            .child(
+                                                resizable_panel()
+                                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                                    .child(self.render_editor()),
+                                            )
+                                            .child(
+                                                resizable_panel()
+                                                    .size(px(480.0))
+                                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
+                                                    .child(self.render_proof_pane(cx)),
+                                            ),
+                                    ),
                             )
                             .child(
                                 resizable_panel()
-                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
-                                    .child(self.render_editor()),
-                            )
-                            .child(
-                                resizable_panel()
-                                    .size(px(480.0))
-                                    .size_range(px(260.0)..gpui_kit::Pixels::MAX)
-                                    .child(self.render_proof_pane(cx)),
+                                    .size(px(240.0))
+                                    .size_range(px(96.0)..px(600.0))
+                                    .child(self.render_bottom_panel(cx)),
                             ),
                     ),
             )
-            .child(self.render_bottom_panel(cx))
     }
 }
 
@@ -862,8 +1242,8 @@ fn main() {
                 ..TitleBar::window_options()
             };
             let proj_root = root.clone();
-            gpui_kit::open_window(options, cx, move |_, cx| {
-                cx.new(|_| OpenLatexDesktop::new(proj_root))
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| OpenLatexDesktop::new(proj_root, window, cx))
             })
             .detach_and_log_err(cx);
         });
