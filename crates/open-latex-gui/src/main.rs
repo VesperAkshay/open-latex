@@ -204,6 +204,39 @@ impl OpenLatexDesktop {
         }
     }
 
+    fn open_real_terminal(&mut self) {
+        if self.selected_agent == "shell" {
+            let abs = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
+            #[cfg(target_os = "windows")]
+            {
+                let script = format!(
+                    "Set-Location '{}'",
+                    abs.display().to_string().replace('\'', "''")
+                );
+                let _ = std::process::Command::new("cmd")
+                    .args(["/C", "start", "Open-LaTeX Shell", "powershell", "-NoExit", "-Command", &script])
+                    .spawn();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let script = format!("tell application \"Terminal\" to do script \"cd '{}'\"", abs.display());
+                let _ = std::process::Command::new("osascript").args(["-e", &script]).spawn();
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let _ = std::process::Command::new("x-terminal-emulator")
+                    .current_dir(&abs)
+                    .spawn();
+            }
+            self.agent_status = format!("Opened real terminal in {}", abs.display());
+            return;
+        }
+        match mcp_install::launch_agent(&self.selected_agent, &self.root) {
+            Ok(msg) => self.agent_status = msg,
+            Err(e) => self.agent_status = format!("Launch error: {e}"),
+        }
+    }
+
     fn start_agent(&mut self) {
         self.stop_agent();
         let pty_system = native_pty_system();
@@ -239,6 +272,8 @@ impl OpenLatexDesktop {
             CommandBuilder::new(bin)
         };
         cmd.cwd(&self.root);
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
 
         let child = match pair.slave.spawn_command(cmd) {
             Ok(c) => c,
@@ -988,24 +1023,31 @@ impl OpenLatexDesktop {
                 .map(|a| (a.id.clone(), a.id.clone()))
                 .collect();
             choices.push(("shell".to_string(), "Shell".to_string()));
-            let screen_lines: Vec<String> = self
+            let (screen_lines, cursor_row, cursor_col) = self
                 .agent_screen
                 .lock()
                 .map(|p| {
-                    let contents = p.screen().contents();
-                    let raw: Vec<String> = contents.lines().map(|l| l.to_string()).collect();
-                    // Trim trailing blank rows while preserving vertical layout
-                    let mut end = raw.len();
-                    while end > 0 && raw[end - 1].trim().is_empty() {
-                        end -= 1;
+                    let s = p.screen();
+                    let (rows, _cols) = s.size();
+                    let (cr, cc) = s.cursor_position();
+                    let contents = s.contents();
+                    let mut raw: Vec<String> = contents.lines().map(|l| l.to_string()).collect();
+                    while raw.len() > (cr as usize + 1) && raw.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+                        raw.pop();
                     }
-                    if end == 0 {
+                    let max_visible = 22usize;
+                    let start = raw.len().saturating_sub(max_visible);
+                    let visible = if raw.is_empty() {
                         vec![self.agent_status.clone()]
                     } else {
-                        raw[..end].to_vec()
-                    }
+                        raw[start..].to_vec()
+                    };
+                    let adj_cr = (cr as usize).saturating_sub(start);
+                    let _ = rows;
+                    (visible, adj_cr, cc as usize)
                 })
-                .unwrap_or_else(|_| vec![self.agent_status.clone()]);
+                .unwrap_or_else(|_| (vec![self.agent_status.clone()], 0, 0));
+            let is_running = self.agent_running;
             let term_focus = self.terminal_focus.clone();
 
             div()
@@ -1057,12 +1099,20 @@ impl OpenLatexDesktop {
                                         })),
                                 )
                                 .child(
-                                    Button::new("agent-start-btn")
+                                    Button::new("agent-real-term-btn")
                                         .primary()
-                                        .label(if self.agent_running { "Restart" } else { "Start" })
+                                        .label("Open Real Terminal")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.open_real_terminal();
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("agent-start-btn")
+                                        .label(if self.agent_running { "Restart Inline" } else { "Inline PTY" })
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.start_agent();
-                                            this.terminal_focus.focus(window);
+                                            this.terminal_focus.focus(window, cx);
                                             cx.notify();
                                         })),
                                 )
@@ -1091,8 +1141,8 @@ impl OpenLatexDesktop {
                         .border_color(rgb(if self.agent_running { ACCENT } else { BORDER }))
                         .overflow_hidden()
                         .cursor_text()
-                        .on_click(cx.listener(|this, _, window, _| {
-                            this.terminal_focus.focus(window);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.terminal_focus.focus(window, cx);
                         }))
                         .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                             if this.agent_running {
@@ -1100,11 +1150,30 @@ impl OpenLatexDesktop {
                                 cx.notify();
                             }
                         }))
-                        .children(screen_lines.into_iter().map(|line| {
+                        .font_family("Consolas")
+                        .justify_end()
+                        .children(screen_lines.into_iter().enumerate().map(|(r_idx, line)| {
+                            let show_cursor = is_running && r_idx == cursor_row;
+                            let display = if show_cursor {
+                                let chars: Vec<char> = line.chars().collect();
+                                if cursor_col < chars.len() {
+                                    let before: String = chars[..cursor_col].iter().collect();
+                                    let at = chars[cursor_col];
+                                    let after: String = chars[cursor_col + 1..].iter().collect();
+                                    format!("{before}[{at}]{after}")
+                                } else {
+                                    format!("{line}█")
+                                }
+                            } else if line.is_empty() {
+                                " ".to_string()
+                            } else {
+                                line
+                            };
                             div()
                                 .text_xs()
-                                .text_color(rgb(TEXT_PRIMARY))
-                                .child(if line.is_empty() { " ".to_string() } else { line })
+                                .whitespace_nowrap()
+                                .text_color(rgb(if show_cursor { 0xE8EEFF } else { TEXT_PRIMARY }))
+                                .child(display)
                         })),
                 )
                 .into_any_element()
